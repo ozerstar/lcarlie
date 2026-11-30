@@ -169,6 +169,10 @@ def _son_kod_blogu(page) -> str:
         bloklar = kapsam.locator("pre code")
         if not bloklar.count():
             bloklar = kapsam.locator("pre")
+        if not bloklar.count():
+            # 01.12.2026 OLCULDU: yeni duzende kod blogu <pre> degil,
+            # div[data-code-block] icindeki <code> ogesidir.
+            bloklar = kapsam.locator("div[data-code-block] code")
         metinler = [(bloklar.nth(i).inner_text(timeout=5000) or "").strip() for i in range(bloklar.count())]
         if not metinler:
             return ""
