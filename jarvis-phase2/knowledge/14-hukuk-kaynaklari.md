@@ -27,3 +27,8 @@ gizlilik: ic-bilgi
 
 ## Lisans uyarısı
 Model CC BY-NC 4.0 (ticari olmayan kullanım) lisanslıdır. Şirket içi ön tarama için kullanılır. Müşteriye sunulan bir hizmete veya ücretli bir ürüne gömülmez. Çıktısı dışarıya "hukuki görüş" diye verilmez.
+
+## Ekip otomatik kullanır (30.11.2026)
+- Bir birime hukuki soru sorulunca (Regulatory biriminde her soruda) Jarvis Mizan'ı sunucudan kendisi çağırır; sonuç ekip cevabının kaynaklarında "MİZAN-27B HUKUK ÖN TARAMASI" diye görünür. Kod: `jarvis/mizan.py`.
+- Gönderilen metinden e-posta, telefon, T.C. kimlik no ve IBAN otomatik silinir.
+- Ücretsiz kota dolunca kaynakta "kota doldu" yazar; sonuç uydurulmaz. Hugging Face anahtarı (`HF_TOKEN`) tanımlanırsa kota artar.

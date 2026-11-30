@@ -4853,6 +4853,17 @@ def _ekip_sor(kod: str, soru: str, extra_evidence: list[dict] | None = None) -> 
                               "summary": "ŞİRKET BİLGİSİ (insan onaylı yöntem; şirket ölçümü değil): " + p.strip()})
     except Exception:  # noqa: BLE001
         pass
+    # 0a) MIZAN-27B HUKUK ON TARAMASI -- 30.11.2026 sahip: "jarvis ekibi
+    #     kullanabilsin". Hukuki soruda (ve REGULATORY'de her soruda) Turk
+    #     hukuku karar modeli cagrilir; ozeti hukuki gorus DEGIL on taramadir
+    #     ve oyle etiketlenir. Ulasilamazsa kanit eklenmez. jarvis/mizan.py.
+    try:
+        from jarvis import mizan as _mizan
+        _mz = _mizan.kanit(soru, kod)
+        if _mz:
+            kanit.insert(0, _mz)
+    except Exception:  # noqa: BLE001
+        pass
     office_report = latest_report()
     office_record = activity_evidence(
         kod, tuple(m.key for m in uyeler), office_report, active_members())
