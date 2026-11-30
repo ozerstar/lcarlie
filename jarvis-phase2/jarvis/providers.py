@@ -264,10 +264,112 @@ class Provider:
     # (finish_reason=length), 800 token ile duzgun cevap verdi. Bu sessiz
     # bir hata sinifi: istisna yok, hata kodu yok, yalniz bos metin.
     min_tokens: int = 0
+    # Tarayici (PC-1 Chrome) saglayicisi: anahtar gerekmez, is kuyruga yazilir.
+    web: bool = False
+
+
+# ══════════════════════════════════════════════════════════════════════
+# TARAYICI SAĞLAYICILARI — ChatGPT ve Claude, PC-1'deki açık Chrome'dan
+#
+# Sahip 01.12.2026: "Gemini'yi değiştir, açık Chrome üzerinden ChatGPT ve
+# Claude kullanmaya yönlendir; sunucu üzerinden işlem yapılsın."
+# Gemini'nin ön ödemeli kredisi 23.11'de bitti (HTTP 402) ve arka plan
+# işleri susmuştu. İş core.tarayici_isi kuyruğuna yazılır, PC-1 worker'ı
+# yeni sohbette üretir, cevap iki işaret satırı arasından okunur.
+#
+# 🔴 YAVAŞTIR (iş başına 30-90 sn, tek sıra). Bu yüzden yalnız arka plan
+#    süreçlerinde kullanılır: canlı sohbet/ses süreçleri JARVIS_WEB_MODEL=0
+#    ile koşar ve doğrudan API yedeklerine iner.
+# 🔴 SUSMAZ: PC kapalıysa, kuyruk doluysa ya da cevap yarımsa istisna
+#    yükselir ve zincir bir sonraki sağlayıcıya geçer.
+WEB_BAS, WEB_SON = "JARVIS_CEVAP_BASI", "JARVIS_CEVAP_SONU"
+WEB_ISTEM_TAVANI = {"chatgpt_chat": 55000, "claude_chat": 7400}
+WEB_TALIMAT = ("\n\nÇIKTI BİÇİMİ: Cevabının TAMAMINI tek bir ``` kod bloğu içinde ver. "
+               "Bloğun ilk satırı yalnızca %s, son satırı yalnızca %s olsun; cevap bu iki "
+               "satırın arasında dursun. Blok dışında hiçbir şey yazma." % (WEB_BAS, WEB_SON))
+
+
+class WebKullanilamaz(RuntimeError):
+    """Tarayıcı sağlayıcısı şu an kullanılamıyor; zincir sıradakine geçer."""
+
+
+def _web_istem(messages: list[dict[str, str]]) -> str:
+    sistem = "\n".join(str(m.get("content") or "") for m in messages if m.get("role") == "system").strip()
+    diger = [m for m in messages if m.get("role") != "system"]
+    if len(diger) == 1:
+        govde = str(diger[0].get("content") or "")
+    else:
+        govde = "\n\n".join("%s: %s" % ("ASİSTAN" if m.get("role") == "assistant" else "KULLANICI",
+                                         str(m.get("content") or "")) for m in diger)
+    return ("[YENI_SOHBET] " + (("SİSTEM TALİMATI:\n%s\n\n" % sistem) if sistem else "")
+            + govde.strip() + WEB_TALIMAT)
+
+
+def _web_cevap(ham: str) -> str:
+    """İki işaret satırı arasındaki cevabı ayıklar; bitiş işareti yoksa cevap yarımdır."""
+    son = ham.rfind(WEB_SON)
+    bas = ham.rfind(WEB_BAS, 0, son if son >= 0 else len(ham))
+    if bas < 0 or son < 0 or son <= bas:
+        raise WebKullanilamaz("cevap işaretleri bulunamadı (yarım ya da biçimsiz cevap)")
+    return ham[bas + len(WEB_BAS):son].strip()
+
+
+def _web_kapat(tarayici, is_id: int) -> None:
+    """Okunan işi onay kuyruğuna düşmesin diye kapatır; kapatamazsa döngü temizler."""
+    try:
+        tarayici._psql("SELECT core.tarayici_isi_sunuldu(:'is_id'::bigint, :'slug', 'GECTI');",
+                       "human_approver", degiskenler={"is_id": str(is_id), "slug": "mz-%s" % is_id})
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _tarayici_web(hedef: str, messages: list[dict[str, str]],
+                  max_tokens: int) -> tuple[str, str, int | None, int | None]:
+    if os.environ.get("JARVIS_WEB_MODEL", "1").strip().lower() in ("0", "false", "hayir", "kapali"):
+        raise WebKullanilamaz("bu süreçte kapalı")
+    from . import tarayici
+    istem = _web_istem(messages)
+    if len(istem) > WEB_ISTEM_TAVANI[hedef]:
+        raise WebKullanilamaz("istem %d karakter, tavan %d" % (len(istem), WEB_ISTEM_TAVANI[hedef]))
+    n = tarayici.nabiz()
+    yas = n.get("yas_s")
+    # Uzun bir iş sürerken worker nabız atmaz; kira süresi (1800 sn) kadar sessizlik olağandır.
+    if yas is None or float(yas) > float(os.environ.get("JARVIS_WEB_NABIZ_TAVAN", "1900")):
+        raise WebKullanilamaz("PC-1 tarayıcı işçisi görünmüyor (%s)" % n.get("durum"))
+    sayi = (tarayici.sayim().get("sayilar") or {})
+    sirada = int(sayi.get("BEKLIYOR") or 0) + int(sayi.get("CALISIYOR") or 0)
+    if sirada > int(os.environ.get("JARVIS_WEB_KUYRUK_TAVAN", "8")):
+        raise WebKullanilamaz("tarayıcı kuyruğu dolu (%d iş)" % sirada)
+    import hashlib
+    ozet = hashlib.sha256(istem.encode("utf-8")).hexdigest()[:20]
+    is_ = tarayici.enqueue_browser_task(istem, hedef, requested_by="model-zinciri",
+                                        idempotency_key="mz:%s:%d" % (ozet, time.time_ns()),
+                                        uyum_kapisi=False)
+    is_id = int(is_["is_id"])
+    bitis = time.time() + float(os.environ.get("JARVIS_WEB_MODEL_ZAMAN", "600"))
+    durum = None
+    while time.time() < bitis:
+        time.sleep(float(os.environ.get("JARVIS_WEB_YOKLAMA_S", "5")))
+        d = tarayici.isi_sonucu(is_id) or {}
+        durum = d.get("durum")
+        if durum in ("BITTI", "SUNULDU"):
+            if durum == "BITTI":
+                _web_kapat(tarayici, is_id)
+            return _web_cevap(d.get("sonuc_metin") or ""), "stop", None, None
+        if durum in ("HATA", "INSAN_GEREKLI"):
+            _web_kapat(tarayici, is_id)
+            raise WebKullanilamaz("iş %d %s: %s" % (is_id, durum, str(d.get("hata") or "")[:120]))
+    raise WebKullanilamaz("iş %d süre içinde bitmedi (durum %s)" % (is_id, durum))
 
 
 # Sira OLCULMUSTUR, tahmin degil. Ucretsiz ve hizli olan once.
 PROVIDERS: tuple[Provider, ...] = (
+    Provider("chatgpt_web", "", "chatgpt-web",
+             lambda k, m, msg, t: _tarayici_web("chatgpt_chat", msg, t),
+             web=True, note="PC-1 Chrome, ChatGPT oturumu; 30-90 sn; API ücreti yok"),
+    Provider("claude_web", "", "claude-web",
+             lambda k, m, msg, t: _tarayici_web("claude_chat", msg, t),
+             web=True, note="PC-1 Chrome, Claude oturumu; istem tavanı 7.400 karakter"),
     Provider("gemini", "GEMINI_API_KEY", "gemini-3.5-flash-lite",
              lambda k, m, msg, t: _gemini(k, m, msg, t),
              note="0,9-1,2 s olculdu; en hizli"),
@@ -298,12 +400,15 @@ PROVIDERS: tuple[Provider, ...] = (
 # kademenin sonunda mutlaka çalıştığı kanıtlanmış bir sağlayıcı durur.
 KADEME: dict[str, tuple[str, ...]] = {
     # Yüksek hacim, düşük risk. 79 çağrıda 0 hata ile ölçüldü.
-    "hizli": ("gemini", "openrouter"),
+    # 01.12.2026: Gemini kredisi bitti (402); birinci tercih açık Chrome'daki
+    # ChatGPT, yedeği Claude web. Canlı süreçlerde (JARVIS_WEB_MODEL=0) web
+    # atlanır; orada ücretsiz OpenRouter, sonra gpt-5-mini yanıt verir.
+    "hizli": ("chatgpt_web", "claude_web", "openrouter", "openai", "gemini"),
     # Müşteriye giden metin ve karar besleyen analiz. Claude birinci:
     # 20.09 ölçümünde en iyi cevabı o verdi. gpt-5-mini ikinci ve daha
     # ucuz. Gemini EN SONDA duruyor -- kalite tercihi değil, sistemin
     # susmaması için son çare.
-    "muhakeme": ("claude", "openai", "gemini", "openrouter"),
+    "muhakeme": ("claude_web", "chatgpt_web", "claude", "openai", "openrouter", "gemini"),
 }
 VARSAYILAN_KADEME = "hizli"
 
@@ -375,7 +480,7 @@ def generate(messages: list[dict[str, str]], max_tokens: int = 400,
     sira = _kademe_sirasi(kademe)
 
     for provider in sira:
-        key = cfg.get(provider.env_key)
+        key = "web" if provider.web else cfg.get(provider.env_key)
         if not key:
             attempts.append({"provider": provider.name, "result": "anahtar yok"})
             continue

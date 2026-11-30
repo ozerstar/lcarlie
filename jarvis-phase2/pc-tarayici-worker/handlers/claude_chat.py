@@ -33,13 +33,19 @@ MESAJ = (
 )
 
 ZAMAN_ASIMI_S = 180.0          # sohbet: 3 dk (sartname)
+YENI_SOHBET = "[YENI_SOHBET]"
 
 
 def calistir(page, is_: dict, zaman_asimi_s: float | None = None) -> dict:
     tavan = float(zaman_asimi_s or ZAMAN_ASIMI_S)
 
+    # 01.12.2026: model zinciri işleri "[YENI_SOHBET]" ile gelir; önceki işin
+    # sohbeti bağlama karışmasın diye her biri yeni sohbette üretilir.
+    yeni_sohbet = is_["istem"].startswith(YENI_SOHBET)
+    if yeni_sohbet:
+        is_ = dict(is_, istem=is_["istem"][len(YENI_SOHBET):].strip())
     # Aynı tarayıcı sekmesini ve sohbeti sürdür; yalnız yanlış/boş sayfadaysa yönlen.
-    if "claude.ai" not in (page.url or ""):
+    if yeni_sohbet or "claude.ai" not in (page.url or ""):
         page.goto(ADRES, wait_until="domcontentloaded", timeout=60000)
     page.wait_for_timeout(1200)
     ortak.kapiyi_gec(page)

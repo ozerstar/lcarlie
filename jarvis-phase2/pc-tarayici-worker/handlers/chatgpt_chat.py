@@ -173,7 +173,8 @@ def _son_kod_blogu(page) -> str:
         if not metinler:
             return ""
         en_uzun = metinler[-1] if not kapsayici_var else max(metinler, key=len)
-        if not kapsayici_var and not en_uzun.rstrip().endswith(("}", "]")):
+        # 01.12.2026: model zinciri cevabi JSON degil, isaret satiriyla biter.
+        if not kapsayici_var and not en_uzun.rstrip().endswith(("}", "]", "JARVIS_CEVAP_SONU")):
             return ""
         return en_uzun
     except Exception:  # noqa: BLE001

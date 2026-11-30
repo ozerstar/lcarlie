@@ -285,6 +285,29 @@ def bildirim_metni(is_: dict, dosya_adedi: int = 0) -> tuple[str, str]:
                                   is_.get("deneme") or 1))
 
 
+def _bayat_mi(is_: dict) -> bool:
+    """Blog işi artık beklenmiyor mu: metin işi 2 saatten, diğerleri 24 saatten eskiyse."""
+    from datetime import datetime, timezone
+    try:
+        t = datetime.fromisoformat(str(is_.get("olusturuldu")).replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    if t.tzinfo is None:
+        t = t.replace(tzinfo=timezone.utc)
+    yas_s = (datetime.now(timezone.utc) - t).total_seconds()
+    return yas_s > (2 * 3600 if is_.get("hedef") == "chatgpt_chat" else 24 * 3600)
+
+
+def _sessiz_kapat(is_: dict) -> bool:
+    try:
+        tarayici._psql("SELECT core.tarayici_isi_sunuldu(:'is_id'::bigint, :'slug', 'GECTI');",
+                       "human_approver",
+                       degiskenler={"is_id": str(is_.get("is_id")), "slug": "kapali-%s" % is_.get("is_id")})
+        return True
+    except Exception:  # noqa: BLE001 - kapatılamayan iş bir sonraki turda yeniden denenir
+        return False
+
+
 def sonucu_sun(is_: dict) -> dict:
     """Tek işi sunar: karar isteyen sonuç onay kuyruğuna, başarısızlık bildirime."""
     is_id = int(is_["is_id"])
@@ -397,7 +420,15 @@ def main() -> int:
     for is_ in bekleyenler:
         # 25.11.2026: blog hattinin sahne isleri onay kuyruguna GITMEZ; sonucu
         # scripts/blog-hatti.py dogrudan okur, isler ve SUNULDU isaretler.
-        if str(is_.get("isteyen") or "").startswith("blog-hatti"):
+        # 01.12.2026: okunmuş blog metin işleri BITTI'de birikip 30'luk pencereyi
+        # dolduruyordu; arkadaki 15 tasarım görseli onay kuyruğuna hiç ulaşmadı.
+        # Sahibi kendi okuyan işler (model zinciri, bayat blog işleri) sessizce kapatılır.
+        kim = str(is_.get("isteyen") or "")
+        if kim.startswith("model-zinciri") or (kim.startswith("blog-hatti") and _bayat_mi(is_)):
+            if _sessiz_kapat(is_):
+                rapor.setdefault("sessiz_kapatilan", []).append(is_.get("is_id"))
+            continue
+        if kim.startswith("blog-hatti"):
             rapor.setdefault("blog_hattina_birakilan", []).append(is_.get("is_id"))
             continue
         try:
