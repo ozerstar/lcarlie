@@ -322,7 +322,7 @@ def sunulacaklar(limit: int = 20) -> list[dict[str, Any]]:
         "'istem', istem, 'durum', durum, 'isteyen', isteyen, "
         "'sonuc_metin', sonuc_metin, 'sonuc_dosyalari', sonuc_dosyalari, "
         "'ekran_goruntusu', ekran_goruntusu, 'hata', hata, "
-        "'deneme', deneme)::text "
+        "'deneme', deneme, 'olusturuldu', olusturuldu)::text "
         "FROM core.tarayici_sunulacak(:'limit'::integer);",
         "ai_reader", degiskenler={"limit": str(int(limit))})
     return [json.loads(s) for s in satirlar]
