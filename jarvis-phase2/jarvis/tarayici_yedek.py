@@ -130,7 +130,8 @@ def _gorsel_yedegi(istem: str) -> dict[str, Any]:
 YEDEKLER = {
     "claude_chat": _metin_yedegi,
     "chatgpt_chat": _metin_yedegi,
-    "chatgpt_image": _gorsel_yedegi,
+    # 01.12.2026 sahip: görsel işleri YALNIZ ChatGPT. ComfyUI yedeği kaldırıldı;
+    # chatgpt_image düşerse iş HATA olarak sahibe görünür (ikinci Chrome işçisi var).
 }
 
 

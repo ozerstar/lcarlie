@@ -241,10 +241,10 @@ class YedekYol(unittest.TestCase):
         finally:
             tarayici_yedek.YEDEK_ACIK = eski
 
-    def test_her_hedefin_yedegi_TANIMLI(self):
-        """Tanımlı olmak çalışmak DEĞİLDİR; çalışmayan yedek çalışma
-        anında sebebiyle reddedilir (bkz. görsel yedeği)."""
-        self.assertEqual(set(tarayici_yedek.YEDEKLER), set(tarayici.HEDEFLER))
+    def test_metin_hedeflerinin_yedegi_var_gorselin_YOK(self):
+        """01.12.2026 sahip: görsel işleri YALNIZ ChatGPT. chatgpt_image'in
+        ComfyUI yedeği bilerek kaldırıldı; metin hedeflerinin yedeği durur."""
+        self.assertEqual(set(tarayici_yedek.YEDEKLER), set(tarayici.HEDEFLER) - {"chatgpt_image"})
 
     def test_gorsel_yedegi_OLU_KUYRUGA_YAZMAZ(self):
         """🔴 PC-2 raporu bayatsa kuyruğa yazıp 'yedek çalıştı' demek,

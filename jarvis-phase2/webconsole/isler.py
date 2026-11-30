@@ -35,7 +35,6 @@ from __future__ import annotations
 
 import json
 import os
-import tempfile
 import time
 from pathlib import Path
 
@@ -175,52 +174,23 @@ def is_ekle(kuyruk_dir: str | Path | None, istem: str,
     if not 1 <= adet <= EN_COK_ADET:
         raise IsHatasi("adet 1 ile %d arasinda olmali" % EN_COK_ADET)
 
-    kok = _kok(kuyruk_dir)
-    hedef_dizin = kok / "bekleyen"
-    try:
-        hedef_dizin.mkdir(parents=True, exist_ok=True)
-    except OSError as exc:
-        raise IsHatasi("kuyruk dizini olusturulamadi: %s" % exc) from None
-
-    kayit = {
-        "id": _kimlik(),
-        "olusturuldu": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
-        "isteyen": str(isteyen)[:60],
-        "istem": istem,
-        "negatif": (negatif or "").strip()[:EN_COK_ISTEM],
-        "adet": adet,
-        "genislik": VARSAYILAN_GENISLIK,
-        "yukseklik": VARSAYILAN_YUKSEKLIK,
-        "adim": VARSAYILAN_ADIM,
-        "cfg": VARSAYILAN_CFG,
-    }
-    eksik = [a for a in ZORUNLU_ALANLAR if a not in kayit]
-    if eksik:
-        # Kuyruga eksik is KOYULMAZ. Hakem onu alir, ComfyUI 400 doner ve
-        # is hata/ klasorune duser -- sahip de "neden uretilmedi" diye
-        # bakmak zorunda kalir. Burada durmak daha ucuz.
-        raise IsHatasi("is kaydinda zorunlu alan eksik: " + ", ".join(eksik))
-    govde = json.dumps(kayit, ensure_ascii=False, indent=2)
-
-    # ATOMİK YAZMA: hakem bekleyen/ dizinini tarayip gordugu dosyayi hemen
-    # okudugu icin yarim dosya = hata klasorune dusen is demektir.
-    # noqa gerekcesi: atomik yazim kalibi. Dosya blok bitince DEGIL,
-    # fsync sonrasi os.replace ile kapanip yerine tasiniyor; asagidaki
-    # try/except onu kapatiyor ve hata halinde siliyor.
-    gecici = tempfile.NamedTemporaryFile(  # noqa: SIM115
-        mode="w", encoding="utf-8", dir=str(hedef_dizin),
-        prefix=".yaziliyor-", suffix=".tmp", delete=False)
-    try:
-        with gecici as f:
-            f.write(govde)
-            f.flush()
-            os.fsync(f.fileno())
-        os.replace(gecici.name, str(hedef_dizin / (kayit["id"] + ".json")))
-    except OSError as exc:
+    # 01.12.2026 sahip: "görsel üretme, resim yapma, ekleme çıkarma -- her
+    # görsel işi ChatGPT'ye yaptıracaksın." ComfyUI kuyruğunu işleyen PC-2'den
+    # Ekim'den beri haber yoktu; panelden istenen görsel orada bekliyordu.
+    # İş artık core.tarayici_isi'ne chatgpt_image olarak girer (mevzuat
+    # kapısı açık); Chrome işçileri (sunucu-chrome, pc1-chrome) üretir.
+    from jarvis import tarayici
+    metin = istem + (("\n\nKaçınılacaklar: " + negatif.strip()) if (negatif or "").strip() else "")
+    kayit = {"id": _kimlik(), "olusturuldu": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+             "isteyen": str(isteyen)[:60], "istem": istem,
+             "negatif": (negatif or "").strip()[:EN_COK_ISTEM], "adet": adet,
+             "hedef": "chatgpt_image", "is_idler": []}
+    for sira in range(adet):
         try:
-            os.unlink(gecici.name)
-        except OSError:
-            pass
-        raise IsHatasi("is yazilamadi: %s" % exc) from None
-
+            is_ = tarayici.enqueue_browser_task(
+                metin, "chatgpt_image", requested_by="panel:%s" % str(isteyen)[:40],
+                idempotency_key="panel-gorsel:%s:%d" % (kayit["id"], sira))
+        except Exception as exc:  # noqa: BLE001 - mevzuat kapısı ya da kuyruk hatası panelde görünür
+            raise IsHatasi("gorsel isi kuyruga girmedi: %s" % str(exc)[:200]) from None
+        kayit["is_idler"].append(is_.get("is_id"))
     return kayit
