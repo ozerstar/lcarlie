@@ -21,7 +21,7 @@ def main() -> None:
         if not job["report"].get("structural_pass") or job["visual_review"]["complete"]:
             continue
         subprocess.run([sys.executable, str(worker), job["id"],
-                        "--state-dir", str(state), "--provider", "gemini"],
+                        "--state-dir", str(state), "--provider", "chatgpt_web"],
                        check=True, timeout=3600)
 
 

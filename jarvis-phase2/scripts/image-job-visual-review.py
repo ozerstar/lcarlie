@@ -46,7 +46,24 @@ def analyze(data: bytes, product: str, slot: str, provider: str) -> dict:
         rgb.save(out, "JPEG", quality=82, optimize=True)
     image_b64 = base64.b64encode(out.getvalue()).decode("ascii")
     question = f"Ürün klasörü: {product}; görsel sırası: {slot}. Bu tek görseli incele."
-    if provider == "gemini":
+    if provider == "chatgpt_web":
+        # 01.12.2026: Gemini kredisi bitti; sahip görme işini Chrome'daki ChatGPT'ye taşıttı.
+        import sys as _sys
+        import tempfile
+        _sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+        from jarvis import web_arama
+        gecici = Path(os.environ.get("JARVIS_GORME_GECICI", "/opt/lcarlie/tarayici-cikti/gorme-gecici"))
+        gecici.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=gecici, suffix=".jpg", delete=False) as t:
+            t.write(out.getvalue())
+        try:
+            metin = web_arama.gorsel_sor(SYSTEM + "\n\n" + question
+                                         + "\n\nCevabı YALNIZ tek JSON nesnesi olarak ver.", [t.name])
+        finally:
+            Path(t.name).unlink(missing_ok=True)
+        content = metin[metin.index("{"):metin.rindex("}") + 1]
+        model, duration = "chatgpt-web", None
+    elif provider == "gemini":
         model = os.environ.get("JARVIS_IMAGE_VISION_MODEL", "gemini-3.5-flash-lite")
         key = os.environ.get("GEMINI_API_KEY", "").strip()
         if not key:
@@ -98,7 +115,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("job_id")
     ap.add_argument("--state-dir", default=os.environ.get("JARVIS_STATE_DIR", "state"))
-    ap.add_argument("--provider", choices=("gemini", "ollama"), default="gemini")
+    ap.add_argument("--provider", choices=("chatgpt_web", "gemini", "ollama"), default="chatgpt_web")
     args = ap.parse_args()
     jobs = ImageJobs(Path(args.state_dir))
     job = jobs.get(args.job_id)

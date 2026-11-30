@@ -7,7 +7,6 @@ import json
 import os
 import re
 import sys
-import urllib.request
 import zipfile
 from pathlib import Path
 
@@ -29,25 +28,23 @@ def _expected(zip_path: Path) -> dict[str, dict]:
 
 
 def _gemini_summary(department: str, evidence: str) -> str:
-    key = os.environ.get("GEMINI_API_KEY", "").strip()
-    if not key:
-        raise ValueError("Gemini anahtarı ayarlı değil")
-    model = os.environ.get("JARVIS_IMAGE_VISION_MODEL", "gemini-3.5-flash-lite")
+    """Departman özeti. Adı tarihsel (adjudicate betiği bu adla çağırıyor).
+
+    01.12.2026: Gemini kredisi bitti; özet ortak model zincirinden (muhakeme
+    kademesi: Chrome'daki Claude/ChatGPT önce) üretilir.
+    """
+    import sys as _sys
+    _sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from jarvis import providers
     instruction = (f"Sen L'CARLIÉ {department} ekibinin incelemecisisin. Aşağıdaki bulgular 195 gerçek "
                    "görselin tek tek görsel modelle okunmasıyla üretildi. Sadece kanıttaki bulguları kullan. "
                    "Görsellerin tamamını doğrudan gördüğünü iddia etme. Sorun ve yeniden hazırlama "
                    "gerektirenleri dosya adıyla belirt. Eksik insan doğrulamasını açıkça yaz. "
                    "Yayın onayı verme. Kısa, somut Türkçe cevap ver.")
-    body = {"system_instruction": {"parts": [{"text": instruction}]},
-            "contents": [{"role": "user", "parts": [{"text": evidence}]}],
-            "generationConfig": {"temperature": 0, "maxOutputTokens": 1100}}
-    req = urllib.request.Request(
-        f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-        json.dumps(body, ensure_ascii=False).encode("utf-8"),
-        {"Content-Type": "application/json", "x-goog-api-key": key})
-    with urllib.request.urlopen(req, timeout=90) as response:
-        data = json.load(response)
-    return data["candidates"][0]["content"]["parts"][0]["text"].strip()
+    sonuc = providers.generate([{"role": "system", "content": instruction},
+                                {"role": "user", "content": evidence}],
+                               max_tokens=1100, kademe="muhakeme")
+    return str(sonuc["text"]).strip()
 
 
 def main() -> None:

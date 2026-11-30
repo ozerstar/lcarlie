@@ -41,7 +41,6 @@ os.environ.setdefault("JARVIS_MEMORY_TRANSPORT", "local-docker")
 import numpy as np  # noqa: E402
 from PIL import Image  # noqa: E402
 
-from jarvis import providers  # noqa: E402
 
 GORME_MODEL = os.environ.get("KREATIF_GORME_MODELI", "gemini-3.5-flash")
 
@@ -60,21 +59,28 @@ URUN_ASGARI_ORAN = 0.35
 
 
 def _cagir(parcalar: list[dict], azami: int = 3000) -> str:
-    anahtar = providers.load_env().get("GEMINI_API_KEY")
-    if not anahtar:
-        raise RuntimeError("GEMINI_API_KEY yok")
-    govde = {"generationConfig": {"maxOutputTokens": azami},
-             "contents": [{"parts": parcalar}]}
-    istek = urllib.request.Request(
-        f"https://generativelanguage.googleapis.com/v1beta/models/{GORME_MODEL}"
-        f":generateContent?key={anahtar}",
-        data=json.dumps(govde).encode("utf-8"),
-        headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(istek, timeout=240) as cevap:
-        d = json.loads(cevap.read().decode("utf-8"))
-    aday = (d.get("candidates") or [{}])[0]
-    return "".join(p.get("text") or ""
-                   for p in ((aday.get("content") or {}).get("parts") or []))
+    """Gemini biçimindeki parçaları (text / inline_data) Chrome'daki ChatGPT'ye sorar.
+
+    01.12.2026: Gemini kredisi bitti; sahip görme işini Chrome'daki ChatGPT'ye
+    taşıttı. Görseller geçici dosyaya yazılıp sohbete eklenir.
+    """
+    import tempfile
+    from jarvis import web_arama
+    gecici = Path(os.environ.get("JARVIS_GORME_GECICI", "/opt/lcarlie/tarayici-cikti/gorme-gecici"))
+    gecici.mkdir(parents=True, exist_ok=True)
+    metinler, dosyalar = [], []
+    try:
+        for p in parcalar:
+            if "text" in p:
+                metinler.append(str(p["text"]))
+            elif "inline_data" in p:
+                with tempfile.NamedTemporaryFile(dir=gecici, suffix=".jpg", delete=False) as t:
+                    t.write(base64.b64decode(p["inline_data"]["data"]))
+                dosyalar.append(t.name)
+        return web_arama.gorsel_sor("\n\n".join(metinler), dosyalar)
+    finally:
+        for d in dosyalar:
+            Path(d).unlink(missing_ok=True)
 
 
 def _resim(im: Image.Image, en: int = 900) -> dict:
