@@ -1765,6 +1765,15 @@ def _say_oneri_denetcisi(rows: dict[str, list]) -> str:
 def _say_model_denetcisi(rows: dict[str, list]) -> str:
     l = rows.get("learning_loop", []) or []
     if not l:
+        # Görünüm son 7 günün çağrılarını sayar; çağrı yoksa boştur. Bu "okunamadı"
+        # değildir: geçerli sağlayıcı sırası ayarlardan okunur ve söylenir.
+        c = rows.get("capabilities", []) or []
+        sira = (c[0].get("provider_order") if c else None) or []
+        if isinstance(sira, str):
+            sira = [x.strip(' "') for x in sira.strip("[]{}").split(",") if x.strip(' "')]
+        if sira:
+            return ("Son 7 günde model çağrısı kaydı yok; başarı oranı hesaplanamıyor. "
+                    f"Geçerli sağlayıcı sırası: {', '.join(str(x) for x in sira[:4])}.")
         return "Model başarı kaydı okunamadı."
     sirali = sorted(l, key=lambda r: -(_num(r, "basari_orani") or 0))
     ilk = sirali[0]
