@@ -63,7 +63,8 @@ def _istem(soru: str, adet: int, talimat: str) -> list[dict[str, str]]:
         "adres uydurma, ana sayfa yerine ilgili alt sayfayı ver." % adet)}]
 
 
-def _calistir(hedef: str, mesajlar: list[dict[str, str]], zaman: float) -> str:
+def _calistir(hedef: str, mesajlar: list[dict[str, str]], zaman: float,
+              dosyalar: list[str] | None = None) -> str:
     from . import tarayici
     istem = providers._web_istem(mesajlar)
     if len(istem) > providers.WEB_ISTEM_TAVANI[hedef]:
@@ -78,7 +79,7 @@ def _calistir(hedef: str, mesajlar: list[dict[str, str]], zaman: float) -> str:
         raise AramaYok("tarayıcı kuyruğu dolu")
     ozet = hashlib.sha256(istem.encode("utf-8")).hexdigest()[:20]
     is_id = int(tarayici.enqueue_browser_task(
-        istem, hedef, requested_by="web-arama",
+        istem, hedef, input_files=dosyalar or None, requested_by="web-arama",
         idempotency_key="wa:%s:%d" % (ozet, time.time_ns()), uyum_kapisi=False)["is_id"])
     bitis = time.time() + zaman
     durum = None
@@ -161,3 +162,15 @@ def metin_ve_kaynaklar(soru: str, *, talimat: str = "", adet: int = 10,
         return r["ozet"], [("%s — %s" % (k["baslik"], k["url"])) if k["baslik"] else k["url"]
                            for k in r["kaynaklar"]]
     return r["ozet"], [k["url"] for k in r["kaynaklar"]]
+
+
+def gorsel_sor(istem: str, dosyalar: list[str], *, zaman: float | None = None) -> str:
+    """Görselleri Chrome'daki ChatGPT'ye ekleyip sorar, cevap metnini döner.
+
+    01.12.2026: Gemini görme (inline_data) yerine. Dosyalar SUNUCUDAKİ yollar;
+    PC-1 işçisi onları indirip sohbete ekler (handlers/chatgpt_chat.py). Claude
+    web işleyicisi dosya eklemez, bu yüzden yalnız ChatGPT. Olmazsa AramaYok.
+    """
+    zaman = zaman or float(os.environ.get("WEB_GORME_ZAMAN", "420"))
+    return _calistir("chatgpt_chat", [{"role": "user", "content": istem}], zaman,
+                     dosyalar=[str(d) for d in dosyalar])

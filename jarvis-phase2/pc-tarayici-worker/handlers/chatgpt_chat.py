@@ -69,6 +69,18 @@ def _uret(page, is_: dict, tavan: float, uzun: bool) -> dict:
     onceki = ortak.mesaj_adedi(page, MESAJ)
     onceki_metin = _son_asistan_metin(page)
 
+    # 01.12.2026: görsel inceleme Gemini görme yerine burada yapılır; işin girdi
+    # dosyaları (sunucudaki görseller) sohbete eklenir. Yükleme küçük resmi
+    # oluşmadan gönderilirse ChatGPT görseli görmeden cevaplar: dosya başına bekle.
+    girdiler = [str(p) for p in (is_.get("local_input_files") or [])]
+    if girdiler:
+        from hatalar import HandlerHatasi
+        alan = page.locator('input[type="file"]')
+        if alan.count() == 0:
+            raise HandlerHatasi("ChatGPT ek dosya alani bulunamadi")
+        alan.last.set_input_files(girdiler)
+        page.wait_for_timeout(2500 + 1500 * len(girdiler))
+
     ortak.istemi_yaz(page, kutu, is_["istem"])
     ortak.gonder(page, kutu, GONDER)
 
