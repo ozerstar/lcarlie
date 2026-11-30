@@ -17,9 +17,6 @@ from __future__ import annotations
 import json
 import os
 import time
-import urllib.error
-import urllib.parse
-import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -199,42 +196,25 @@ def _sirket_bilgisi(girdi: dict, memory: Any) -> str:
 
 
 def _web_arastir(girdi: dict, memory: Any) -> str:
-    """Gemini Google Search grounding: ozet + cozulmus kaynak adresleri.
+    """Web araştırması: özet + kaynak adresleri.
 
-    research_sources._gemini_search bilerek modelin metnini KULLANMAZ (orasi
-    bir arama dizini). Sohbette sahip bir ozet + kaynak istiyor; ozet Claude'a
-    "web ozeti" olarak verilir ve kaynaklar cevapta belirtilir.
+    01.12.2026: Gemini Google Search grounding'in kredisi bitti (402) ve sahip
+    Gemini işlerini Chrome'daki ChatGPT/Claude'a taşıttı. Arama artık
+    jarvis.web_arama ile PC-1 Chrome'unda yapılır; 60-120 sn sürer. Özet
+    Claude'a "web özeti" olarak verilir ve kaynaklar cevapta belirtilir.
     """
-    from jarvis import providers, research_sources as rs
+    from jarvis import web_arama
     soru = str(girdi.get("soru") or "").strip()
     if not soru:
         raise ValueError("soru bos")
-    anahtar = (providers.load_env().get("GEMINI_API_KEY") or "").strip()
-    if not anahtar:
-        return "Web araştırması yapılamadı: arama anahtarı tanımlı değil."
-    adres = (rs.GEMINI_ENDPOINT.format(model=rs.GEMINI_SEARCH_MODEL)
-             + "?key=" + urllib.parse.quote(anahtar, safe=""))
-    govde = {"contents": [{"parts": [{"text": soru + "\n\nTürkçe, tarih ve rakamlarla, kısa özetle."}]}],
-             "tools": [{"google_search": {}}]}
-    istek = urllib.request.Request(adres, data=json.dumps(govde).encode("utf-8"),
-                                   headers={"Content-Type": "application/json"})
     try:
-        with urllib.request.urlopen(istek, timeout=rs.GEMINI_TIMEOUT) as yanit:
-            veri = json.loads(yanit.read().decode("utf-8", errors="ignore"))
-    except urllib.error.HTTPError as hata:
-        return f"Web araştırması başarısız (HTTP {hata.code})."   # anahtar metne sizmasin
-    except (urllib.error.URLError, OSError, ValueError):
-        return "Web araştırması başarısız (bağlantı)."
-    aday = (veri.get("candidates") or [{}])[0]
-    ozet = "".join(p.get("text", "") for p in (aday.get("content") or {}).get("parts") or [])
-    parcalar = ((aday.get("groundingMetadata") or {}).get("groundingChunks") or [])[:6]
-    with ThreadPoolExecutor(max_workers=max(1, len(parcalar))) as havuz:
-        adresler = list(havuz.map(lambda p: rs._resolve_redirect(str((p.get("web") or {}).get("uri") or "")),
-                                  parcalar))
-    kaynaklar = [f"- {(p.get('web') or {}).get('title') or 'kaynak'}: {a}"
-                 for p, a in zip(parcalar, adresler, strict=True) if a]
-    return _kisalt("WEB ÖZETİ:\n" + (ozet.strip() or "(özet yok)")
-                   + "\n\nKAYNAKLAR:\n" + ("\n".join(kaynaklar) or "(kaynak çözülemedi)"))
+        r = web_arama.ara(soru, adet=6, talimat="Türkçe, tarih ve rakamlarla, kısa özetle.",
+                          zaman=float(os.environ.get("AJAN_WEB_ARAMA_ZAMAN", "180")))
+    except web_arama.AramaYok as hata:
+        return f"Web araştırması yapılamadı ({str(hata)[:120]})."
+    kaynaklar = [f"- {k['baslik'] or 'kaynak'}: {k['url']}" for k in r["kaynaklar"]]
+    return _kisalt("WEB ÖZETİ (" + r["saglayici"] + "):\n" + (r["ozet"].strip() or "(özet yok)")
+                   + "\n\nKAYNAKLAR:\n" + ("\n".join(kaynaklar) or "(kaynak yok)"))
 
 
 CALISTIRICI = {"sirket_verisi": _sirket_verisi, "satis_ozeti": _satis_ozeti,
