@@ -106,7 +106,7 @@ def coz(b: str | None) -> str:
 
 
 # ------------------------------------------------------- 1. cevap ve geri dönme
-def gelenleri_isle() -> None:
+def gelenleri_isle(kutu: str = "INBOX") -> None:
     gonderilen = {r["eposta"]: r for r in psql("""
       SELECT row_to_json(x) FROM (
         SELECT DISTINCT ON (lower(e.ayrinti->>'eposta')) lower(e.ayrinti->>'eposta') AS eposta,
@@ -117,6 +117,9 @@ def gelenleri_isle() -> None:
       ) x;""")}
     if not gonderilen:
         return
+    # 🔴 28.11: "Listeden cikar" Spam'e düşmüş, kaçmıştı -> Spam de taranır.
+    # UID'ler klasöre özgü: INBOX eski anahtarı ("uid:") korur, diğerleri önek alır.
+    onek = "uid:" if kutu == "INBOX" else kutu + "/uid:"
     gorulen_dosya = DURUM / "gorulen.json"
     try:
         gorulen = set(json.loads(gorulen_dosya.read_text()))
@@ -138,11 +141,11 @@ def gelenleri_isle() -> None:
                 if m is None:
                     m = IMAP4v4("imap.yandex.com", 993, timeout=45)
                     m.login(kul, sif)
-                    m.select("INBOX", readonly=True)       # okundu işareti DEĞİŞMEZ
+                    m.select(kutu, readonly=True)          # okundu işareti DEĞİŞMEZ
                 if bekleyen is None:
                     _, veri = m.uid("search", None, "SINCE", tarih)
                     bekleyen = [u for u in (veri[0] or b"").split()[-400:]
-                                if "uid:" + u.decode() not in gorulen]
+                                if onek + u.decode() not in gorulen]
                 while bekleyen:
                     grup, kalan = bekleyen[:20], bekleyen[20:]
                     _, parcalar = m.uid("fetch", b",".join(grup),
@@ -154,7 +157,7 @@ def gelenleri_isle() -> None:
                         if not u:
                             continue
                         _mesaj_isle(m, u.group(1), email.message_from_bytes(parca[1]), gonderilen)
-                    gorulen.update("uid:" + x.decode() for x in grup)
+                    gorulen.update(onek + x.decode() for x in grup)
                     bekleyen = kalan
                 break
             except (imaplib.IMAP4.abort, imaplib.IMAP4.error, OSError) as hata:
@@ -174,6 +177,17 @@ def gelenleri_isle() -> None:
             pass
         DURUM.mkdir(parents=True, exist_ok=True)
         gorulen_dosya.write_text(json.dumps(sorted(gorulen)[-5000:]))
+
+
+_TR = str.maketrans("çğıöşüÇĞİÖŞÜI", "cgiosucgiosui")
+_RET = re.compile(r"listeden cik|istemiyor|gondermey|abonelik|unsubscribe|rahatsiz etme"
+                  r"|(mail|e-?posta) atmay|cikarin|cikartin|beni silin|silin beni")
+
+
+def ret_mi(metin: str) -> bool:
+    """Listeden çıkma isteği mi? Türkçe harfsiz yazım ("Listeden cikar") ve
+    konu satırı da sayılır (Apple Mail'in abonelik iptali gövdeyi boş bırakır)."""
+    return bool(_RET.search((metin or "").translate(_TR).lower()))
 
 
 def _mesaj_isle(m, uid: bytes, baslik, gonderilen: dict) -> None:
@@ -216,7 +230,7 @@ def _mesaj_isle(m, uid: bytes, baslik, gonderilen: dict) -> None:
         return
     r = gonderilen[kimden]
     ozet = re.split(r"\n\s*(>|On .+wrote:|.+ tarihinde .+ yazdı:)", govde.strip(), maxsplit=1)[0].strip()[:1000]
-    red = bool(re.search(r"\b(istemiyorum|listeden çıkar|göndermeyin|abonelikten)\b", ozet, re.I))
+    red = ret_mi(konu + " " + ozet)
     psql("INSERT INTO core.eczane_etkilesim (hedef_id, tur, ayrinti) VALUES (:'h', :'t',"
          " jsonb_build_object('kanal','eposta','eposta', :'e','konu', :'k','metin', :'m','message_id', :'i'));"
          + (" UPDATE core.eczane_hedef SET durum='CIKTI', guncellendi=now() WHERE id = :'h';" if red else
@@ -370,7 +384,8 @@ def gonder_bir() -> None:
 def main() -> None:
     DURUM.mkdir(parents=True, exist_ok=True)
     try:
-        gelenleri_isle()
+        for kutu in ("INBOX", "Spam"):
+            gelenleri_isle(kutu)
     except (imaplib.IMAP4.error, OSError, RuntimeError) as e:
         print("gelen kutusu okunamadı:", e)
     if "--kuru" in sys.argv:
