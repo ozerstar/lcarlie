@@ -201,9 +201,10 @@ def _yapilandirma() -> dict[str, Any] | None:
     pw = os.environ.get("MEM0_PG_PASSWORD")
     key = os.environ.get("GEMINI_API_KEY")
     yerel = GOMME_SAGLAYICI == "yerel"
-    # Gemini anahtarı yerel modda da gerekir: infer=False olduğu için mem0'ın
-    # LLM'i HİÇ çağrılmaz, ama mem0 yine de bir LLM yapılandırması bekliyor.
-    if not (ip and pw and key):
+    # 01.12.2026: Gemini kredisi bitti ve sahip Gemini'yi işlerden çıkardı.
+    # Yerel modda Gemini anahtarı artık ŞART DEĞİL: infer=False olduğu için
+    # mem0'ın LLM'i hiç çağrılmaz; yapılandırma yerel Qwen'i (8099) gösterir.
+    if not (ip and pw and (key or yerel)):
         return None
     secilen = calisan_gomme_ucu() if yerel else None
     if yerel and secilen is None:
@@ -251,10 +252,15 @@ def _yapilandirma() -> dict[str, Any] | None:
         # yapılandırma bekliyor. Varsayılanı bırakırsak OpenAI'ı kurmaya
         # çalışır ve anahtar yokluğundan patlar -- bu yüzden ölçülmüş
         # çalışan Gemini adı veriliyor.
-        "llm": {
+        "llm": ({
+            "provider": "openai",
+            "config": {"model": "qwen3-4b", "api_key": "yerel-llm",
+                       "openai_base_url": os.environ.get("JARVIS_HATIRA_LLM_URL",
+                                                         "http://127.0.0.1:8099/v1")},
+        } if yerel else {
             "provider": "gemini",
             "config": {"model": GEMINI_LLM, "api_key": key},
-        },
+        }),
     }
 
 
