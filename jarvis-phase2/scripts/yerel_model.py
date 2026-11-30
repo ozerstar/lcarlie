@@ -74,42 +74,41 @@ def _llama(url: str, mesajlar: list[dict], cikti: int) -> tuple[str, dict]:
 
 
 def yonlendirici(providers):
+    """İş üreticinin model yönlendiricisi.
+
+    01.12.2026 sahip: "yerel modeli kaldır, sunucuda bir work kısmı aç, GPT
+    üzerinden ilerlesin; çok hızlı ve kaliteli dönüş alırım." Yerel Qwen3-4B
+    (PC-1 GPU 8098 / sunucu CPU 8099) artık KULLANILMAZ. Sıra:
+      1. ChatGPT web  -- Chrome işçileri (sunucu-chrome, pc1-chrome); API ücreti yok
+      2. Claude web   -- aynı işçiler; istem tavanı 7.400 karakter
+      3. OpenRouter   -- ücretsiz açık kaynak (günlük kota sınırlı)
+    Ücretli API (Claude/OpenAI/Gemini) yalnız IS_URETICI_UCRETLI=true ise.
+    """
     ucretli = os.environ.get("IS_URETICI_UCRETLI", "false").lower() in ("1", "true", "evet")
-    openrouter = next((p for p in providers.PROVIDERS if p.name == "openrouter"), None)
+    sira = [p for ad in ("chatgpt_web", "claude_web", "openrouter")
+            for p in providers.PROVIDERS if p.name == ad]
 
     def uret(mesajlar, max_tokens=1500, kademe=None, is_anahtari=None, **_):
-        cikti = min(int(max_tokens), CIKTI_TAVAN)
         denemeler = []
-        if openrouter and is_anahtari and (is_anahtari.endswith("hakem") or is_anahtari in GUCLU_ISLER):
-            key = providers.load_env().get(openrouter.env_key)
-            if key:
-                basla = time.perf_counter()
-                try:
-                    text, finish, gt, ct = openrouter.call(key, openrouter.default_model, mesajlar, max(int(max_tokens), 800))
-                    if (text or "").strip():
-                        providers._record_usage(openrouter, openrouter.default_model, basla, is_anahtari=is_anahtari,
-                                                kademe="ucretsiz", prompt_tokens=gt, completion_tokens=ct)
-                        return {"text": text, "provider": "openrouter-ucretsiz", "model": openrouter.default_model}
-                    denemeler.append("openrouter: boş")
-                except Exception as e:  # noqa: BLE001
-                    denemeler.append(f"openrouter: {providers.mask(str(e))[:80]}")
-        sigan = sigdir(mesajlar, cikti)
-        for url in URLLER:
+        env = providers.load_env()
+        for p in sira:
+            key = "web" if p.web else env.get(p.env_key)
+            if not key:
+                denemeler.append(f"{p.name}: anahtar yok")
+                continue
             basla = time.perf_counter()
             try:
-                text, kullanim = _llama(url, sigan, cikti)
-            except (urllib.error.URLError, OSError, TimeoutError, json.JSONDecodeError) as e:
-                denemeler.append(f"{url}: {str(e)[:80]}")
+                text, finish, gt, ct = p.call(key, p.default_model, mesajlar, max(int(max_tokens), 800))
+            except Exception as e:  # noqa: BLE001 - biri düşerse sıradaki denenir
+                denemeler.append(f"{p.name}: {providers.mask(str(e))[:100]}")
                 continue
-            if text.strip():
-                kaynak = "pc-gpu" if ":8098" in url else ("sunucu-cpu" if ":8099" in url else url)
-                return {"text": text, "provider": f"yerel-{kaynak}", "model": "Qwen3-4B-Instruct",
-                        "prompt_tokens": kullanim.get("prompt_tokens"), "completion_tokens": kullanim.get("completion_tokens"),
+            if (text or "").strip():
+                providers._record_usage(p, p.default_model, basla, is_anahtari=is_anahtari,
+                                        kademe="is-uretici", prompt_tokens=gt, completion_tokens=ct)
+                return {"text": text, "provider": p.name, "model": p.default_model,
                         "elapsed_s": round(time.perf_counter() - basla, 1)}
-            denemeler.append(f"{url}: boş cevap")
+            denemeler.append(f"{p.name}: boş cevap")
         if ucretli:
-            # Sahip 12.11: ucretli yedek yalniz Gemini kademesi (hizli); Claude/OpenAI
-            # API anahtari is ureticide kullanilmaz.
             return providers.generate(mesajlar, max_tokens=max_tokens, kademe="hizli", is_anahtari=is_anahtari)
-        raise RuntimeError("ücretsiz model yanıt vermedi (PC kapalı ve sunucu modeli düştü?): " + "; ".join(denemeler))
+        raise RuntimeError("model yanıt vermedi (Chrome işçileri ve OpenRouter): " + "; ".join(denemeler))
     return uret
