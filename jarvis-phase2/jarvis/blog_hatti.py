@@ -215,7 +215,7 @@ URUN_CUMLE_YASAK = {
            r"ağrı", r"kızarıklığı", r"\bönler\b", r"güvenli(dir)?\b"],
     "en": [r"\btreat", r"\bheal", r"\bcure", r"\brepair", r"eczema", r"\bacne\b(?! ?-?prone)", r"disease",
            r"circulation", r"blood flow", r"hormon", r"muscle", r"\bpain\b", r"prevents?", r"\bsafe\b"],
-    "de": [r"behandel", r"\bheil", r"repariert", r"ekzem", r"\bakne\b(?!-?neigung|-anfällig)", r"krankheit",
+    "de": [r"behandel", r"\bheil", r"repariert", r"ekzem", r"\bakne\b(?!-?neigung|-anfällig| neigend)", r"krankheit",
            r"durchblutung", r"hormon", r"muskel", r"schmerz", r"verhindert", r"\bsicher\b"],
     "ru": [r"лечени", r"лечит", r"заживл", r"восстанавлива", r"экзем", r"болезн", r"кровообращ",
            r"гормон", r"мышц", r"\bболь", r"предотвращ", r"безопас"],
@@ -266,7 +266,7 @@ def iddia_kapisi(html: str, dil: str = "tr", adlar: list[str] | None = None) -> 
         urunlu = _urunlu(c, adlar)
         if urunlu:
             for d in URUN_CUMLE_YASAK.get(dil, []):
-                if re.search(d, k) and not re.search(r"eğilimli|prone|neigung|склонн|المعرضة", k):
+                if re.search(d, k) and not re.search(r"eğilimli|prone|neigung|neigend|anfällig|склонн|المعرضة", k):
                     red.append({"kural": "ürün cümlesinde yasak nesne", "eslesen": d, "cumle": c[:220]})
     if dil == "tr":
         try:

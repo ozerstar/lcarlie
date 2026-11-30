@@ -99,6 +99,12 @@ class BlogHattiKapilari(unittest.TestCase):
             assert bh.iddia_kapisi("<p>%s</p>" % cumle, dil, ADLAR)["red"], dil
 
 
+    def test_almanca_akneye_egilimli_cilt_gecer(self):
+        # 29.11: "zu Akne neigender Haut" cilt tipidir, iddia değil; yazı boşuna insana düşmüştü
+        r = bh.iddia_kapisi("<p>HYDRAVIE wurde für empfindliche und zu Akne neigender Haut entwickelt.</p>", "de", ADLAR)
+        assert not r["red"], r["red"]
+        assert bh.iddia_kapisi("<p>HYDRAVIE hilft bei Akne.</p>", "de", ADLAR)["red"]
+
     def test_ceviri_temiz_cumle_gecer(self):
         r = bh.iddia_kapisi("<p>HYDRAVIE leaves skin feeling soft and moisturised.</p>", "en", ADLAR)
         assert not r["red"]
