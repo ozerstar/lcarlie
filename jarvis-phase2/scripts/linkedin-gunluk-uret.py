@@ -99,10 +99,13 @@ def kanit_topla(eksen: str, katalog: dict | None, kanal_sorgu=True) -> list[str]
             satir.append("[KANAL_OLCUM] Sipariş alınan satış kanalları: %s "
                          "(core.pazaryeri_siparis). Adet/ciro yazılmaz." % ", ".join(adlar))
     if katalog and eksen in ("KURUCU", "MARKA"):
+        # Promosyon ürünleri (matara, çanta...) kozmetik portföyü değildir: INCI'si olan sayılır
         n = len([u for u in katalog.get("urunler") or []
-                 if str(u.get("yayinda")).lower() in ("true", "1")])
+                 if str(u.get("yayinda")).lower() in ("true", "1")
+                 and (u.get("inci") or "").strip()])
         if n:
-            satir.append("[PORTFOY_OLCUM] Kendi sitemizde yayında %d ürün (katalog ölçümü)." % n)
+            satir.append("[PORTFOY_OLCUM] Kendi sitemizde yayında %d kozmetik ürün "
+                         "(katalog ölçümü; promosyon ürünleri hariç)." % n)
     if eksen == "KURUCU":
         t = _timer_sayisi()
         if t:
