@@ -858,10 +858,16 @@ class WebSearchCrawlAdapter(CapabilityAdapter):
 
     def _backends(self) -> list[str]:
         """Denenecek arka uclar, sirayla. Biri patlarsa sonraki denenir."""
-        if self.backend_pref in {"gemini", "searxng", "duckduckgo"}:
+        if self.backend_pref in {"web", "gemini", "searxng", "duckduckgo"}:
             chain = [self.backend_pref]
         else:
-            chain = ["gemini"]
+            # 01.12.2026: Gemini kredisi bitti (402) ve sahip Gemini'yi zincirden
+            # çıkardı. Toplu işlerde arama Chrome'daki ChatGPT/Claude'a gider
+            # (web_arama, 60-120 sn); canlı süreçlerde (JARVIS_WEB_MODEL=0) o
+            # bekleme sohbeti kilitler, doğrudan aşağıdaki yedeklere inilir.
+            chain = []
+            if os.environ.get("JARVIS_WEB_MODEL", "1").strip().lower() not in ("0", "false", "hayir", "kapali"):
+                chain.append("web")
             if self.searxng_url:
                 chain.append("searxng")
             chain.append("duckduckgo")
@@ -977,7 +983,13 @@ class WebSearchCrawlAdapter(CapabilityAdapter):
         """
         for backend in self._backends():
             try:
-                if backend == "gemini":
+                if backend == "web":
+                    from . import web_arama
+                    try:
+                        urls = web_arama.adresler(query, self.max_results)
+                    except web_arama.AramaYok as exc:
+                        raise SearchError(f"web arama: {exc}") from None
+                elif backend == "gemini":
                     urls = _gemini_search(query, self.max_results, self.resolver)
                 elif backend == "searxng":
                     if not self.searxng_url:
