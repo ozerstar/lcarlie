@@ -1,0 +1,11 @@
+[Unit]
+Description=Schedule LCARLIE LinkedIn yayin denetimi (10 dakikada bir)
+
+[Timer]
+OnCalendar=*:0/10
+RandomizedDelaySec=30s
+Persistent=false
+Unit=lcarlie-linkedin-yayinla.service
+
+[Install]
+WantedBy=timers.target

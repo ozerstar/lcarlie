@@ -1,0 +1,28 @@
+{
+  "aciklama": "LinkedIn hattının SABİT kanıt listesi. Yazar rakamı ve olguyu YALNIZ buradan ve betiğin ölçtüğü dinamik kanıttan alır. Yeni olgu eklenirken kaynak alanı doldurulur; kaynağı olmayan olgu eklenmez.",
+  "guncelleme": "2026-12-01",
+  "olgular": [
+    {"kod": "SIRKET", "eksen": ["KURUCU", "MARKA", "B2B"],
+     "metin": "L'CARLIÉ, Lemos Medikal Sağlık A.Ş.'nin dermokozmetik markasıdır. Kurucu: Özer Yıldız. Merkez: Ankara.",
+     "kaynak": "resmi unvan (sertifikalar) + sahip"},
+    {"kod": "SERTIFIKA", "eksen": ["KURUCU", "B2B"],
+     "metin": "Şirketin 7 yönetim sistemi belgesi var: ISO 9001:2015 (kalite), ISO 14001:2015 (çevre), ISO 45001:2018 (iş sağlığı ve güvenliği), ISO/IEC 27001:2022 (bilgi güvenliği), ISO 10002:2018 (müşteri memnuniyeti), TS EN ISO 22716:2013 (kozmetikte iyi üretim uygulamaları, GMP) ve TS EN 16128:2017. Yedisinin de kapsamı: kozmetik ürünlerinin üretimi, alımı ve satışı. Veriliş 30.09.2026.",
+     "kaynak": "sahip PDF'leri, 01.12.2026 okundu (LEMOS 16,GMP + LEMOS 9,14,45,27,10)",
+     "kural": "Belge bir YÖNETİM SİSTEMİ belgesidir, ürün faydası değildir. 'Akredite' yazılmaz. TS EN 16128 ürünü doğal/organik İLAN ETMEZ; 'organik ürün', 'doğal sertifikalı' yazılmaz. Üstünlük kurgusu ('en güvenilir', 'tek') yok."},
+    {"kod": "KANAL", "eksen": ["KURUCU", "B2B"],
+     "metin": "Satış kendi e-ticaret sitemizde ve pazaryerlerinde yürüyor (sipariş alınan kanallar betik tarafından ölçülür).",
+     "kaynak": "core.pazaryeri_siparis",
+     "kural": "Sipariş adedi, ciro, büyüme oranı YAZILMAZ."},
+    {"kod": "YAPAY_ZEKA", "eksen": ["KURUCU"],
+     "metin": "Operasyonda yapay zekâ kullanıyoruz: gelen müşteri mesajlarının sınıflandırılması, sipariş teyidi, günlük içerik taslakları, mevzuat ön denetimi. Müşteriye ya da dışarıya giden her işte son karar insanda; taslak onaysız yayınlanmaz.",
+     "kaynak": "Jarvis hatları (mesaj sınıflandırma, sipariş teyit hattı, ig günlük paket, wa-onay)",
+     "kural": "Kaç kişilik iş yaptığı, kaç saat kazandırdığı gibi ölçülmemiş rakam yazılmaz."},
+    {"kod": "MEVZUAT", "eksen": ["KURUCU", "MARKA", "B2B"],
+     "metin": "Her ürün metni yayından önce kozmetik mevzuatına göre denetlenir: tedavi, hastalık ve sonuç vaadi kullanılmaz; ürünün ne yaptığı yalnız onaylı ürün metninden alınır.",
+     "kaynak": "jarvis/compliance.py + ig_ustasi kapıları"},
+    {"kod": "B2B", "eksen": ["B2B"],
+     "metin": "Eczaneler, dermokozmetik distribütörleri ve yurt dışı iş ortaklarıyla iş birliğine açığız. Eczanelerle doğrudan iletişim çalışması sürüyor.",
+     "kaynak": "eczane e-posta/arama hattı",
+     "kural": "Yapılmış bir ihracat satışı KAYDI YOK: 'ihracat yapıyoruz', 'X ülkeye satıyoruz' yazılmaz; yalnız davet/açıklık dili. Bayi fiyatı, iskonto, marj yazılmaz."}
+  ]
+}

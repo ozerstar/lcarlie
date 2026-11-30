@@ -1,0 +1,11 @@
+[Unit]
+Description=Schedule LCARLIE LinkedIn sabah postu (08:00 uret, 08:30 sonrasi yayin)
+
+[Timer]
+OnCalendar=*-*-* 08:00:00
+RandomizedDelaySec=3min
+Persistent=true
+Unit=lcarlie-linkedin-uret@SABAH.service
+
+[Install]
+WantedBy=timers.target

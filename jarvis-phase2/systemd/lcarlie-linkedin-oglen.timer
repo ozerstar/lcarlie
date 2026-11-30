@@ -1,0 +1,13 @@
+[Unit]
+# Sirket sayfasi postu. LINKEDIN_SIRKET_AKTIF=false iken betik
+# "SIRKET_KAPALI" yazip hicbir sey uretmeden cikar.
+Description=Schedule LCARLIE LinkedIn sirket sayfasi postu (12:00 uret, 12:30 sonrasi yayin)
+
+[Timer]
+OnCalendar=*-*-* 12:00:00
+RandomizedDelaySec=3min
+Persistent=true
+Unit=lcarlie-linkedin-uret@OGLEN.service
+
+[Install]
+WantedBy=timers.target

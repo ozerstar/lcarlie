@@ -1,0 +1,11 @@
+[Unit]
+Description=Schedule LCARLIE LinkedIn aksam postu (18:00 uret, 18:30 sonrasi yayin)
+
+[Timer]
+OnCalendar=*-*-* 18:00:00
+RandomizedDelaySec=3min
+Persistent=true
+Unit=lcarlie-linkedin-uret@AKSAM.service
+
+[Install]
+WantedBy=timers.target

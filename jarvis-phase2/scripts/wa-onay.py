@@ -51,6 +51,7 @@ TEKRAR_ARALIGI = 600           # Meta hatasından sonra yeniden deneme (sn)
 EN_FAZLA_DENEME = 12
 YUK = re.compile(r"^(onay|red):([0-9]{1,12}):([0-9a-f]{16})$")
 MEVZUAT_YEDEK = "içerik denetimi nedeniyle özet panelde"
+LINKEDIN_OZET = 600            # LinkedIn postunun WhatsApp'ta görünen kısmı
 
 
 # ------------------------------------------------------------------- durum
@@ -87,6 +88,12 @@ def ozetle(oneri: dict) -> tuple[str, str]:
     satirlar = [s.strip() for s in neden.splitlines()
                 if s.strip() and not s.strip().startswith("Dayanak:")]
     tur = str(oneri.get("action_type") or "ÖNERİ")
+    # LinkedIn postu: sahip karar vermeden önce postun kendisini görmeli.
+    # 1. satır konu, sonraki satırlar postun metni; ilk ~600 karakteri
+    # özete girer, tamamı panelde (linkedin-gunluk-uret.py oneri_gerekcesi).
+    konu_ref = str((oneri.get("payload") or {}).get("subject_ref") or "")
+    if konu_ref.startswith("linkedin:") and len(satirlar) >= 2:
+        return _tek_satir(satirlar[0], 80), _tek_satir(" ".join(satirlar[1:]), LINKEDIN_OZET)
     if len(satirlar) >= 2:
         return _tek_satir(satirlar[0], 80), _tek_satir(satirlar[1])
     return _tek_satir(tur, 80), _tek_satir(satirlar[0] if satirlar else "Yeni bir öneri var.")
