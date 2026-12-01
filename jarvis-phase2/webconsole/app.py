@@ -1580,6 +1580,21 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json(405, {"error": "use POST"})
             return
 
+        if path == "/api/mobile/widget":
+            from webconsole import mobile_widget
+            from jarvis.office_events import active_members
+            if not mobile_widget.authorized(self.headers.get("Authorization", "")):
+                self._send_json(401, {"error": "authentication required"})
+                return
+            owner = os.environ.get("JARVIS_WIDGET_OWNER", "")
+            if not owner:
+                self._send_json(503, {"error": "widget not configured"})
+                return
+            self._send_json(200, mobile_widget.snapshot(
+                STATE_DIR / "mobile-widget-metrics.json",
+                active_members, lambda: unified_actions.list_pending(owner)))
+            return
+
         session = self._current_session()
         if path == "/api/session":
             if session is None:
