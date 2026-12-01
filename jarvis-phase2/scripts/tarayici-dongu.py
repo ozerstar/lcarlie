@@ -424,7 +424,10 @@ def main() -> int:
         # dolduruyordu; arkadaki 15 tasarım görseli onay kuyruğuna hiç ulaşmadı.
         # Sahibi kendi okuyan işler (model zinciri, bayat blog işleri) sessizce kapatılır.
         kim = str(is_.get("isteyen") or "")
-        if kim.startswith("model-zinciri") or (kim.startswith("blog-hatti") and _bayat_mi(is_)):
+        # 01.12.2026: web-arama ve red-team işlerinin sonucunu da çağıran kendisi okur
+        # (jarvis/web_arama.py, orchestrator/red-team-worker.js); onay kuyruğuna düşmez.
+        if kim.startswith(("model-zinciri", "web-arama", "red-team")) or (
+                kim.startswith("blog-hatti") and _bayat_mi(is_)):
             if _sessiz_kapat(is_):
                 rapor.setdefault("sessiz_kapatilan", []).append(is_.get("is_id"))
             continue
