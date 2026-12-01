@@ -9,6 +9,10 @@ from zoneinfo import ZoneInfo
 
 DAILY = ("web_visitors", "trendyol_visitors", "product_views", "favorites", "carts", "instagram_reach", "ad_reach", "new_orders")
 CURRENT = ("shipping", "returns")
+DAILY += ("hepsiburada_visitors", "idefix_visitors", "n11_visitors", "farmazon_visitors", "instagram_views", "instagram_new_followers", "instagram_profile_visits", "reels_views", "story_views", "instagram_likes", "instagram_saves", "instagram_shares", "instagram_link_clicks", "meta_impressions", "meta_clicks", "google_impressions", "google_clicks", "organic_clicks", "tasks_completed", "new_customer_replies", "creative_views")
+CURRENT += ("instagram_followers", "web_live_visitors", "mail_inbox", "mail_unread", "mail_needs_reply", "mail_awaiting_reply", "mail_unsubscribe", "mail_spam_review", "whatsapp_needs_reply", "instagram_dm_pending", "instagram_comments_pending", "marketplace_questions", "orders_preparing", "orders_delayed", "campaign_opportunities", "stock_alerts", "export_opportunities", "distributor_replies", "creative_pending", "security_alerts", "quality_alerts", "tasks_running")
+CHANNELS = ("web", "trendyol", "hepsiburada", "idefix", "n11", "farmazon")
+DAILY += tuple(f"{channel}_orders" for channel in CHANNELS)
 KEYS = DAILY + CURRENT
 
 def authorized(header):
@@ -38,7 +42,7 @@ def snapshot(path, active, pending, now=None):
                 stamp = datetime.fromisoformat(row["observed_at"])
                 age = (now - stamp).total_seconds()
                 source = row["source"]
-                if type(v) is not int or v < 0 or not isinstance(source, str) or not source or age < 0:
+                if type(v) is not int or v < 0 or v > 9007199254740991 or not isinstance(source, str) or not source or age < 0:
                     continue
                 fresh = age <= 3600 and (key not in DAILY or row.get("day") == today)
                 result[key] = metric(v if fresh else None, "ok" if fresh else "stale", stamp.isoformat(), "verified_collector")
