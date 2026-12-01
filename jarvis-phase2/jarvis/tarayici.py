@@ -46,7 +46,7 @@ from . import compliance
 from .db_transport import run as db_run
 from .transport import memory_host
 
-HEDEFLER = ("chatgpt_image", "chatgpt_chat", "claude_chat")
+HEDEFLER = ("chatgpt_image", "chatgpt_chat", "claude_chat", "gemini_chat")   # gemini: 01.12.2026, yalnız sunucu-chrome
 
 # İstem sınırları. Üst sınır tablodaki CHECK ile aynı: iki yerde iki farklı
 # sayı olması, bu projede yaşanmış bir hata sınıfı.
@@ -158,7 +158,7 @@ def enqueue_browser_task(prompt: str, target: str,
                              % ", ".join(HEDEFLER))
     if len(istem) < EN_AZ_ISTEM:
         raise TarayiciHatasi("istem en az %d karakter olmali" % EN_AZ_ISTEM)
-    tavan = EN_COK_METIN_ISTEMI if target == "chatgpt_chat" else EN_COK_ISTEM
+    tavan = EN_COK_METIN_ISTEMI if target in ("chatgpt_chat", "gemini_chat") else EN_COK_ISTEM
     if len(istem) > tavan:
         raise TarayiciHatasi("istem en fazla %d karakter olabilir" % tavan)
 

@@ -85,7 +85,7 @@ def yonlendirici(providers):
     Ücretli API (Claude/OpenAI/Gemini) yalnız IS_URETICI_UCRETLI=true ise.
     """
     ucretli = os.environ.get("IS_URETICI_UCRETLI", "false").lower() in ("1", "true", "evet")
-    sira = [p for ad in ("chatgpt_web", "claude_web", "openrouter")
+    sira = [p for ad in ("chatgpt_web", "claude_web", "gemini_web", "openrouter")
             for p in providers.PROVIDERS if p.name == ad]
 
     def uret(mesajlar, max_tokens=1500, kademe=None, is_anahtari=None, **_):

@@ -283,7 +283,7 @@ class Provider:
 # 🔴 SUSMAZ: PC kapalıysa, kuyruk doluysa ya da cevap yarımsa istisna
 #    yükselir ve zincir bir sonraki sağlayıcıya geçer.
 WEB_BAS, WEB_SON = "JARVIS_CEVAP_BASI", "JARVIS_CEVAP_SONU"
-WEB_ISTEM_TAVANI = {"chatgpt_chat": 55000, "claude_chat": 7400}
+WEB_ISTEM_TAVANI = {"chatgpt_chat": 55000, "claude_chat": 7400, "gemini_chat": 30000}
 WEB_TALIMAT = ("\n\nÇIKTI BİÇİMİ: Cevabının TAMAMINI tek bir ``` kod bloğu içinde ver. "
                "Bloğun ilk satırı yalnızca %s, son satırı yalnızca %s olsun; cevap bu iki "
                "satırın arasında dursun. Blok dışında hiçbir şey yazma." % (WEB_BAS, WEB_SON))
@@ -370,6 +370,11 @@ PROVIDERS: tuple[Provider, ...] = (
     Provider("claude_web", "", "claude-web",
              lambda k, m, msg, t: _tarayici_web("claude_chat", msg, t),
              web=True, note="PC-1 Chrome, Claude oturumu; istem tavanı 7.400 karakter"),
+    # 01.12.2026 sahip: "Claude tükenirse ChatGPT, o da tükenirse Gemini." Sahibin
+    # Gemini Pro üyeliği; giriş yalnız sunucu Chrome'unda (sunucu-chrome işçisi).
+    Provider("gemini_web", "", "gemini-web",
+             lambda k, m, msg, t: _tarayici_web("gemini_chat", msg, t),
+             web=True, note="Sunucu Chrome, Gemini oturumu; API ücreti yok"),
     Provider("gemini", "GEMINI_API_KEY", "gemini-3.5-flash-lite",
              lambda k, m, msg, t: _gemini(k, m, msg, t),
              note="0,9-1,2 s olculdu; en hizli"),
@@ -403,12 +408,12 @@ KADEME: dict[str, tuple[str, ...]] = {
     # 01.12.2026: Gemini kredisi bitti (402); birinci tercih açık Chrome'daki
     # ChatGPT, yedeği Claude web. Canlı süreçlerde (JARVIS_WEB_MODEL=0) web
     # atlanır; orada ücretsiz OpenRouter, sonra gpt-5-mini yanıt verir.
-    "hizli": ("chatgpt_web", "claude_web", "openrouter", "openai", "gemini"),
+    "hizli": ("chatgpt_web", "claude_web", "gemini_web", "openrouter", "openai", "gemini"),
     # Müşteriye giden metin ve karar besleyen analiz. Claude birinci:
     # 20.09 ölçümünde en iyi cevabı o verdi. gpt-5-mini ikinci ve daha
     # ucuz. Gemini EN SONDA duruyor -- kalite tercihi değil, sistemin
     # susmaması için son çare.
-    "muhakeme": ("claude_web", "chatgpt_web", "claude", "openai", "openrouter", "gemini"),
+    "muhakeme": ("claude_web", "chatgpt_web", "gemini_web", "claude", "openai", "openrouter", "gemini"),
 }
 VARSAYILAN_KADEME = "hizli"
 

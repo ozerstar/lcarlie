@@ -29,7 +29,7 @@ import urllib.parse
 
 from . import providers
 
-HEDEFLER = ("chatgpt_chat", "claude_chat")
+HEDEFLER = ("chatgpt_chat", "claude_chat", "gemini_chat")
 _URL = re.compile(r"https?://[^\s\"'<>)\]]+")
 _IZ_PARAM = re.compile(r"^(utm_|fbclid|gclid|srsltid)")
 

@@ -267,7 +267,7 @@ def sade_sebep(hata: str | None) -> str:
 def bildirim_metni(is_: dict, dosya_adedi: int = 0) -> tuple[str, str]:
     """(başlık, gövde): ne oldu, onay gerekmez, ne yapılmalı."""
     hedef = {"chatgpt_image": "ChatGPT görsel", "claude_chat": "Claude sohbet",
-             "chatgpt_chat": "ChatGPT sohbet"}.get(is_.get("hedef"), is_.get("hedef") or "tarayıcı")
+             "chatgpt_chat": "ChatGPT sohbet", "gemini_chat": "Gemini sohbet"}.get(is_.get("hedef"), is_.get("hedef") or "tarayıcı")
     kim = (is_.get("isteyen") or "Jarvis").replace("-", " ")
     if is_.get("durum") == "INSAN_GEREKLI":
         return ("⛔ Jarvis · Tarayıcı işi seni bekliyor",

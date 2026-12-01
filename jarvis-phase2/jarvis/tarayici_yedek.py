@@ -130,6 +130,7 @@ def _gorsel_yedegi(istem: str) -> dict[str, Any]:
 YEDEKLER = {
     "claude_chat": _metin_yedegi,
     "chatgpt_chat": _metin_yedegi,
+    "gemini_chat": _metin_yedegi,   # 01.12.2026: Gemini düşerse ChatGPT web
     # 01.12.2026 sahip: görsel işleri YALNIZ ChatGPT. ComfyUI yedeği kaldırıldı;
     # chatgpt_image düşerse iş HATA olarak sahibe görünür (ikinci Chrome işçisi var).
 }
@@ -142,6 +143,6 @@ def dene(hedef: str, istem: str) -> dict[str, Any]:
     islev = YEDEKLER.get(hedef)
     if not islev:
         raise YedekYok("bu hedefin tanımlı yedeği yok: %r" % (hedef,))
-    if hedef in ("claude_chat", "chatgpt_chat"):
+    if hedef in ("claude_chat", "chatgpt_chat", "gemini_chat"):
         return islev(istem, hedef)
     return islev(istem)
