@@ -1,0 +1,8 @@
+[Unit]
+Description=Jarvis kurulu: bekleyen tartisma istegi gelince toplanir
+
+[Path]
+PathExistsGlob=/opt/lcarlie/jarvis-phase2/state/kurul/bekleyen/*.json
+
+[Install]
+WantedBy=paths.target

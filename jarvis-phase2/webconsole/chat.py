@@ -122,11 +122,55 @@ def _tasarim_cevabi(text: str) -> dict[str, Any]:
         is_turu=tur)
 
 
+def _kurul_cevabi(text: str) -> dict[str, Any] | None:
+    """Kurul çağrısı ya da kurul sonucu sorusu. Model çağrısı YOK, anında döner.
+
+    01.12.2026 sahip: "Bir konu tartışılması gerektiğinde tüm AI'lar tartışsın."
+    "kurul: <konu>" ya da "tartışın: <konu>" isteği kuyruğa bırakır; toplantıyı
+    lcarlie-kurul.path ile scripts/kurul-tartisma.py yapar (10-15 dk).
+    """
+    from jarvis import kurul_tartisma as kt
+    konu = kt.tetik(text)
+    if konu:
+        try:
+            kimlik = kt.istek_birak(konu)
+        except OSError as exc:
+            metin = "Kurulu toplayamadım: istek kaydedilemedi (%s)." % exc
+        else:
+            sirada = kt.bekleyen_sayisi() - 1
+            metin = ("Kurulu topladım: Claude, ChatGPT ve Gemini bu konuyu iki tur tartışacak, "
+                     "sonra kurul başkanı ortak kararı yazacak. Yaklaşık 10-15 dakika sürer%s. "
+                     "Sonuç telefonuna bildirim ve e-posta olarak gelecek; burada “kurul sonucu” "
+                     "yazarak da okuyabilirsin. (Kayıt: %s)"
+                     % (" (önünde %d kurul var)" % sirada if sirada > 0 else "", kimlik))
+    elif kt.sonuc_sorusu_mu(text):
+        son = kt.son_sonuc()
+        bekleyen = kt.bekleyen_sayisi()
+        if not son:
+            metin = "Henüz biten bir kurul yok." + (" %d kurul sürüyor." % bekleyen if bekleyen else "")
+        elif son.get("durum") != "TAMAM":
+            metin = "Son kurul toplanamadı: %s\nKonu: %s" % (son.get("hata"), son.get("konu"))
+        else:
+            metin = ("KONU: %s\nKURUL: %s · başkan %s\n\n%s"
+                     % (son["konu"], ", ".join(son.get("uyeler") or []), son.get("baskan"), son["sentez"]))
+            if bekleyen:
+                metin += "\n\n(Şu an %d kurul daha sürüyor.)" % bekleyen
+    else:
+        return None
+    return _answer("ANSWER", answer=metin, text=metin, intent="KURUL", status="ANSWERED",
+                   model=None, model_calls=0, external_actions=0)
+
+
 def route(message: str, runtime, operator) -> dict[str, Any]:
     """runtime: jarvis.shadow.ShadowRunner instance. operator: jarvis.operator.OperatorSession."""
     text = (message or "").strip()
     if not text:
         return _answer("ERROR", message="Bir mesaj yazın.")
+
+    kurul = _kurul_cevabi(text)
+    if kurul:
+        _remember(text, kurul)
+        return kurul
 
     capability = intents.classify(text)
 
@@ -240,6 +284,12 @@ def stream(message: str, runtime, operator) -> Iterator[dict[str, Any]]:
     "done", nothing else changes.
     """
     text = (message or "").strip()
+    kurul = _kurul_cevabi(text) if text else None
+    if kurul:
+        _remember(text, kurul)
+        yield {"type": "token", "delta": kurul["answer"]}
+        yield {"type": "done", "result": kurul}
+        return
     capability = intents.classify(text) if text else "UNCLASSIFIED"
     if capability == "JUDGEMENT":
         has_topic = any(term in intents.normalize(text) for term in
