@@ -416,6 +416,13 @@ VARSAYILAN_KADEME = "hizli"
 def _kademe_sirasi(kademe: str) -> tuple:
     """Kademenin sağlayıcı nesnelerini sırayla döndürür."""
     adlar = KADEME.get(kademe) or KADEME[VARSAYILAN_KADEME]
+    # 01.12.2026 sahip: "API olmasın, panel sohbetine Chrome'daki Claude cevap
+    # versin." Bir süreç kendi sağlayıcı listesini JARVIS_SUREC_SAGLAYICILARI ile
+    # sabitleyebilir (jarvis-web: claude_web,chatgpt_web). Liste kademenin yerine
+    # geçer; diğer süreçlerin kademeleri değişmez.
+    zorla = [x.strip() for x in os.environ.get("JARVIS_SUREC_SAGLAYICILARI", "").split(",") if x.strip()]
+    if zorla:
+        adlar = tuple(zorla)
     sozluk = {p.name: p for p in PROVIDERS}
     return tuple(sozluk[a] for a in adlar if a in sozluk)
 
