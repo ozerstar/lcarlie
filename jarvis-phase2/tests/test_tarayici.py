@@ -45,7 +45,7 @@ def _kapi_modulu():
 
 class HedefVeUzunlukKapisi(unittest.TestCase):
     def test_bilinmeyen_hedef_kabul_edilmez(self):
-        for hedef in ("", None, "gemini_chat", "CLAUDE_CHAT", "claude chat"):
+        for hedef in ("", None, "perplexity_chat", "CLAUDE_CHAT", "claude chat"):
             with self.subTest(hedef=hedef):
                 with self.assertRaises(tarayici.TarayiciHatasi):
                     tarayici.enqueue_browser_task("yeterince uzun bir istem", hedef)
