@@ -42,3 +42,18 @@ class WidgetTests(unittest.TestCase):
             x=m.snapshot(Path(d)/"missing",fail,fail)
             self.assertIsNone(x["metrics"]["pending_approvals"]["value"])
             self.assertNotIn("secret",json.dumps(x))
+
+    def test_v3_metrics_and_daily_boundary(self):
+        now = datetime(2026,12,1,0,30,tzinfo=timezone.utc)
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"metrics.json"
+            row={"value":42,"observed_at":now.isoformat(),"day":"2026-11-30","source":"test"}
+            p.write_text(json.dumps({"instagram_followers":row,"instagram_views":row,"mail_unread":row,"farmazon_orders":dict(row,day="2026-12-01"),"n11_visitors":dict(row,value=2**60),"hepsiburada_visitors":dict(row,day="2026-12-01")}))
+            x=m.snapshot(p,lambda:{},lambda:[],now)["metrics"]
+            self.assertEqual(x["instagram_followers"]["value"],42)
+            self.assertEqual(x["mail_unread"]["value"],42)
+            self.assertEqual(x["instagram_views"]["status"],"stale")
+            self.assertEqual(x["farmazon_orders"]["value"],42)
+            self.assertIsNone(x["n11_visitors"]["value"])
+            self.assertEqual(x["hepsiburada_visitors"]["value"],42)
+            self.assertIsNone(x["mail_needs_reply"]["value"])
