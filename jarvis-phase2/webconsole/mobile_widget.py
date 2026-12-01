@@ -3,6 +3,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -17,7 +18,7 @@ KEYS = DAILY + CURRENT
 
 def authorized(header):
     digest = os.environ.get("JARVIS_WIDGET_TOKEN_SHA256", "")
-    return (len(digest) == 64 and isinstance(header, str)
+    return (re.fullmatch(r"[0-9a-f]{64}", digest) is not None and isinstance(header, str)
             and header.startswith("Bearer ") and 32 <= len(header[7:]) <= 256
             and hmac.compare_digest(hashlib.sha256(header[7:].encode()).hexdigest(), digest))
 
@@ -32,7 +33,11 @@ def snapshot(path, active, pending, now=None):
         p = Path(path)
         if p.stat().st_size > 262144:
             raise ValueError("oversized snapshot")
-        raw = json.loads(p.read_text(encoding="utf-8"))
+        with p.open("rb") as stream:
+            blob = stream.read(262145)
+        if len(blob) > 262144:
+            raise ValueError("oversized snapshot")
+        raw = json.loads(blob)
         for key in KEYS:
             row = raw.get(key)
             if not isinstance(row, dict):
@@ -46,9 +51,9 @@ def snapshot(path, active, pending, now=None):
                     continue
                 fresh = age <= 3600 and (key not in DAILY or row.get("day") == today)
                 result[key] = metric(v if fresh else None, "ok" if fresh else "stale", stamp.isoformat(), "verified_collector")
-            except (KeyError, TypeError, ValueError):
+            except (KeyError, TypeError, ValueError, OverflowError):
                 continue
-    except (OSError, ValueError, TypeError, AttributeError):
+    except (OSError, ValueError, TypeError, AttributeError, OverflowError):
         pass
     for key, fn, expected in (("active_agents", active, dict), ("pending_approvals", pending, list)):
         try:
@@ -58,4 +63,7 @@ def snapshot(path, active, pending, now=None):
             result[key] = metric(len(data), "ok", now.isoformat(), "jarvis")
         except Exception:
             result[key] = metric()
-    return {"version": 1, "day": today, "generated_at": now.isoformat(), "metrics": result}
+    return {"version": 1, "day": today, "generated_at": now.isoformat(), "metrics": result,
+            "coverage": {"available": sum(m["status"] == "ok" for m in result.values()),
+                         "stale": sum(m["status"] == "stale" for m in result.values()),
+                         "total": len(result)}}
