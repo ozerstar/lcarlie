@@ -6,9 +6,18 @@ Her secici bir LISTE: arayuz degisince hepsi birden kirilmasin.
 """
 from __future__ import annotations
 
+import os
+
 from handlers import ortak
 
 ADRES = "https://claude.ai/new"
+# 01.12.2026 sahip: işler dağılmasın, "Jarvis – L'CARLIÉ" projesinde toplansın;
+# proje talimatı (orkestrasyon, cevap biçimi, mevzuat) her sohbete bağlam olur.
+
+
+def proje_adresi() -> str:
+    """İşçi .env'i handler içe aktarıldıktan sonra okur; ayar her işte okunur."""
+    return os.environ.get("TARAYICI_CLAUDE_PROJE") or ADRES
 
 # Yazma kutusu. Claude bir contenteditable div kullanir.
 KUTU = (
@@ -46,7 +55,7 @@ def calistir(page, is_: dict, zaman_asimi_s: float | None = None) -> dict:
         is_ = dict(is_, istem=is_["istem"][len(YENI_SOHBET):].strip())
     # Aynı tarayıcı sekmesini ve sohbeti sürdür; yalnız yanlış/boş sayfadaysa yönlen.
     if yeni_sohbet or "claude.ai" not in (page.url or ""):
-        page.goto(ADRES, wait_until="domcontentloaded", timeout=60000)
+        page.goto(proje_adresi(), wait_until="domcontentloaded", timeout=60000)
     page.wait_for_timeout(1200)
     ortak.kapiyi_gec(page)
 

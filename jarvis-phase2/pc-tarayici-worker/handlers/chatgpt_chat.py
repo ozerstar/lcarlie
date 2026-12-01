@@ -5,9 +5,18 @@ ARAYUZE DOKUNAN TEK YER BURASI.
 """
 from __future__ import annotations
 
+import os
+
 from handlers import ortak
 
 ADRES = "https://chatgpt.com/"
+# 01.12.2026 sahip: işler dağılmasın, "Jarvis – L'CARLIÉ" projesinde toplansın;
+# proje talimatı (orkestrasyon, cevap biçimi, mevzuat) her sohbete bağlam olur.
+
+
+def proje_adresi() -> str:
+    """İşçi .env'i handler içe aktarıldıktan sonra okur; ayar her işte okunur."""
+    return os.environ.get("TARAYICI_CHATGPT_PROJE") or ADRES
 
 KUTU = (
     "#prompt-textarea",
@@ -47,7 +56,7 @@ def calistir(page, is_: dict, zaman_asimi_s: float | None = None) -> dict:
     # açılır ve iş bitince sekme kapatılır.
     yeni = page.context.new_page()
     try:
-        yeni.goto(ADRES, wait_until="domcontentloaded", timeout=60000)
+        yeni.goto(proje_adresi(), wait_until="domcontentloaded", timeout=60000)
         return _uret(yeni, dict(is_, istem=istem[len(YENI_SOHBET):].strip()),
                      float(zaman_asimi_s or UZUN_ZAMAN_ASIMI_S), uzun=True)
     finally:
