@@ -13,6 +13,7 @@ hata sınıfı.
 """
 import importlib.machinery
 import importlib.util
+import re
 import unittest
 from pathlib import Path
 
@@ -66,9 +67,11 @@ class HedefVeUzunlukKapisi(unittest.TestCase):
         self.assertIn("length(istem) <= %d" % tarayici.EN_COK_ISTEM, metin)
 
     def test_hedef_kumesi_tablodaki_CHECK_ile_ayni(self):
-        metin = (KOK / "migrations" / "037_tarayici_isi.sql").read_text(encoding="utf-8")
-        for hedef in tarayici.HEDEFLER:
-            self.assertIn("'%s'" % hedef, metin)
+        # Hedef kısıtının GÜNCEL hâli: 01.12.2026'da gemini_chat bu geçişle eklendi.
+        metin = (KOK / "migrations" / "tarayici-gemini-ve-hedef-suzgeci.sql").read_text(encoding="utf-8")
+        kisit = metin[metin.index("ADD CONSTRAINT tarayici_isi_hedef_check"):]
+        kisit = kisit[:kisit.index(";")]
+        self.assertEqual(set(re.findall(r"'([a-z_]+)'::text", kisit)), set(tarayici.HEDEFLER))
 
 
 class MevzuatKapisi(unittest.TestCase):
