@@ -1,0 +1,13 @@
+[Unit]
+Description=LCARLIE Instagram DM günlük özet -> sahibe (WhatsApp/e-posta)
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/lcarlie/jarvis-phase2
+EnvironmentFile=/etc/lcarlie/jarvis-web.env
+Environment=JARVIS_MEMORY_TRANSPORT=local-docker
+ExecStart=/opt/lcarlie/jarvis-phase2/venv/bin/python /opt/lcarlie/jarvis-phase2/scripts/ig-dm-ozet.py
+TimeoutStartSec=300
+NoNewPrivileges=true
+UMask=0077
