@@ -1,0 +1,322 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""INSTAGRAM DM OTOMATİK CEVAP — düşünerek, hazır kalıp olmadan.
+
+08.12.2026 sahip: "otomatik gitmesi lazım ama düşünerek cevap verilmesi lazım,
+hazır cevap değil." Bilgisayar kapansa da çalışsın diye sunucuda, timer ile.
+
+AKIŞ (her tur)
+  Graph API'den son IG konuşmaları -> son mesajı MÜŞTERİDEN gelen ve 24 saat
+  penceresinde olanlar -> geçmiş + takipçi sayısı modele (providers.generate,
+  muhakeme kademesi = Claude/ChatGPT web) -> karar CEVAP / DEVRET / SESSIZ ->
+  kapılar -> /me/messages ile gönder. DEVRET sahibe Web Push olarak gider.
+
+KAPILAR (model ne derse desin kod uygular)
+  1. Anahtar: IG_DM_OTOMATIK=1 değilse GÖNDERMEZ (kuru koşu, deftere yazar).
+  2. Mevzuat: compliance.review BLOCKED -> DEVRET.
+  3. Fiyat / kod: metinde TL tutarı ya da UGC kodu varsa -> DEVRET.
+     (Fiyat ve kod modelin uyduracağı türden olgulardır; ürün sayfasına yönlendirilir.)
+  4. Uzunluk ve boşluk; konuşma başına günde en çok GUNLUK_TAVAN otomatik cevap.
+  5. Her müşteri mesajı tek kez işlenir (state/ig-dm/islenen.json).
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+KOK = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(KOK))
+sys.path.insert(0, str(KOK / "webconsole"))
+# Sahip 01.12: "API olmasın" -- cevabı Chrome'daki Claude/ChatGPT yazar.
+os.environ.setdefault("JARVIS_WEB_MODEL", "1")
+os.environ.setdefault("JARVIS_SUREC_SAGLAYICILARI", "claude_web,chatgpt_web")
+os.environ.setdefault("JARVIS_WEB_MODEL_ZAMAN", "180")
+os.environ.setdefault("JARVIS_MEMORY_TRANSPORT", "local-docker")   # sunucunun kendisinde koşar
+
+from jarvis import compliance, providers, tarayici  # noqa: E402
+
+
+def _en_taze_nabiz() -> dict:
+    """tarayici.nabiz() ada göre İLK işçiye bakıyor (01.12'den beri susan pc1-chrome);
+    canlı sunucu-chrome varken web modeli 'yok' sanılıyor. Bu süreç için en taze
+    nabız esas alınır. Ortak modül değiştirilmedi (sahip kararı bekliyor)."""
+    try:
+        satirlar = tarayici._psql("SELECT worker || '|' || yas_s FROM core.tarayici_nabiz_oku();",
+                                  "ai_reader")
+    except Exception as h:  # noqa: BLE001
+        return {"durum": "OKUNAMADI", "sebep": str(h)[:200], "worker": None, "yas_s": None}
+    if not satirlar:
+        return {"durum": "RAPOR_YOK", "worker": None, "yas_s": None, "sebep": "nabız yok"}
+    worker, _, yas = min((s.partition("|") for s in satirlar), key=lambda p: float(p[2] or "inf"))
+    yas_s = float(yas or 0)
+    durum = "BAYAT" if yas_s > tarayici.NABIZ_BAYAT_ESIGI_S else "TAZE"
+    return {"durum": durum, "worker": worker, "yas_s": yas_s, "sebep": None}
+
+
+tarayici.nabiz = _en_taze_nabiz
+
+API = "https://graph.facebook.com/v21.0/"
+DURUM = Path(os.environ.get("JARVIS_STATE_DIR", str(KOK / "state"))) / "ig-dm"
+ISLENEN = DURUM / "islenen.json"
+DEFTER = DURUM / "defter.jsonl"
+TABAN = DURUM / "baslangic.txt"
+
+TUR_TAVANI = int(os.environ.get("IG_DM_TUR_TAVANI", "4"))        # tur başına konuşma
+GUNLUK_TAVAN = int(os.environ.get("IG_DM_GUNLUK_TAVAN", "6"))    # konuşma başına/gün
+BEKLEME_S = int(os.environ.get("IG_DM_BEKLEME_S", "45"))         # müşteri yazıyor olabilir
+TAKIPCI_SINIRI = 20000
+ISTEM_TAVANI = 7200
+PENCERE = timedelta(hours=23, minutes=30)
+
+TUTAR = re.compile(r"\d[\d.,]*\s*(tl|₺|lira)|₺\s*\d", re.I)
+KOD = re.compile(r"\bUGC[A-Z0-9]{5,}\b")
+
+
+# ---------------------------------------------------------------- yardımcılar
+def ayarlar() -> dict[str, str]:
+    env: dict[str, str] = {}
+    for satir in Path("/opt/lcarlie/n8n/.env").read_text().splitlines():
+        if "=" in satir and not satir.lstrip().startswith("#"):
+            k, v = satir.split("=", 1)
+            env[k.strip()] = v.strip().strip('"').strip("'")
+    return env
+
+
+def graph(yol: str, jeton: str, params: dict | None = None, govde: dict | None = None) -> dict:
+    q = dict(params or {})
+    q["access_token"] = jeton
+    url = API + yol + "?" + urllib.parse.urlencode(q)
+    veri = json.dumps(govde).encode() if govde is not None else None
+    istek = urllib.request.Request(url, data=veri, method="POST" if govde is not None else "GET",
+                                   headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(istek, timeout=30) as r:
+            return json.load(r)
+    except urllib.error.HTTPError as h:
+        # Hata gövdesinde jeton olmaz ama yine de yalnız mesajı al.
+        try:
+            hata = json.load(h).get("error", {})
+        except Exception:  # noqa: BLE001
+            hata = {}
+        raise RuntimeError("Graph %s: %s" % (h.code, str(hata.get("message", ""))[:160])) from None
+
+
+def zaman(s: str) -> datetime:
+    return datetime.strptime(s, "%Y-%m-%dT%H:%M:%S%z")
+
+
+def defter(kayit: dict) -> None:
+    kayit["an"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    with DEFTER.open("a", encoding="utf-8") as f:
+        f.write(json.dumps(kayit, ensure_ascii=False) + "\n")
+
+
+def push(baslik: str, metin: str) -> None:
+    try:
+        from jarvis import haberci
+        haberci.push_gonder(baslik, metin, "ig-dm")
+    except Exception as h:  # noqa: BLE001 - bildirim düşerse defter yine tutar
+        defter({"olay": "PUSH_HATA", "hata": str(h)[:120]})
+
+
+def bugunku_otomatik(kullanici: str) -> int:
+    if not DEFTER.exists():
+        return 0
+    gun = datetime.now(timezone.utc).date().isoformat()
+    n = 0
+    for satir in DEFTER.read_text(encoding="utf-8").splitlines()[-3000:]:
+        try:
+            k = json.loads(satir)
+        except ValueError:
+            continue
+        if k.get("olay") == "GONDERILDI" and k.get("kullanici") == kullanici and k["an"][:10] == gun:
+            n += 1
+    return n
+
+
+# ---------------------------------------------------------------- ürün bilgisi
+def urun_listesi() -> str:
+    """knowledge/20-urunler.md tablolarından 'AD (slug): tek satır' listesi."""
+    satirlar = []
+    for satir in (KOK / "knowledge" / "20-urunler.md").read_text(encoding="utf-8").splitlines():
+        hucre = [h.strip() for h in satir.strip().strip("|").split("|")]
+        if len(hucre) >= 3 and hucre[1].startswith("`"):
+            satirlar.append("%s (%s)" % (hucre[0].split("·")[0].strip(), hucre[1].strip("`")))
+    return ", ".join(satirlar)
+
+
+SISTEM = """Sen L'CARLIÉ'nin Instagram DM temsilcisisin. L'CARLIÉ Türk dermokozmetik markası, site https://www.lcarlie.shop
+Konuşmayı oku, kişinin gerçekte ne istediğini düşün ve ona özel cevap yaz. Hazır kalıp kopyalama; her cevap o kişiye yazılmış gibi olsun.
+
+ÜSLUP: Türkçe, "siz" dili. ÇOK KISA: en fazla 3 cümle ve 350 karakter; övgü ve dolgu cümlesi yazma. Sıcak: selam, teşekkür, rica dili, 1-2 emoji. Emir kipi kullanma ("yazın", "girin" yerine "rica ederiz", "yeterli olur"). Olumsuz ya da savunmacı dil yok. Mesajı SORUYLA BİTİRME ("nasıl yardımcı olabiliriz?" yok); somut bir sonraki adımla bitir (çoğunlukla ürün sayfası ya da site linki). Yalnız "merhaba" gibi selam geldiyse: kısa selam + siteye davet + link. Hitap: profil adından cinsiyet belliyse "Ad Hanım/Bey", belli değilse yalnız adla; ad belirsizse hitapsız. Konuşmada daha önce selam verdiysen tekrar selamlama.
+
+ÜRÜN KURALLARI: Ürünün tedavi ettiğini, iyileştirdiğini, kesin sonuç verdiğini söyleme; hastalık adı kullanma; "en iyi / tek / mucize" deme; rakip kötüleme yok. FİYAT RAKAMI, içerik listesi ve kupon kodu YAZMA; bunun yerine ürün sayfası linkini ver: https://www.lcarlie.shop/product-page/<slug>  (ürün belli değilse https://www.lcarlie.shop ). Bilmediğin bir olguyu uydurma.
+
+UGC / İŞ BİRLİĞİ TEKLİFLERİ (ürün karşılığı video, reklam, tanıtım isteyen içerik üreticileri):
+- Takipçi 20.000'in ALTINDAYSA: Bu ayki UGC iş birliği kotamızın dolduğunu, 1 Ocak'ta yeni dönemde görüşmeyi çok istediğimizi söyle, yeni yıl dileği ekle; o zamana kadar istediği üründen en fazla 3 adedi %70 indirimle deneyebileceği UGC paketimiz olduğunu, ilgilenirse detayları paylaşabileceğimizi belirt. Kendi cümlelerinle, kişinin mesajına değinerek yaz.
+- Takipçi 20.000 ve ÜSTÜYSE ya da bilinmiyorsa: DEVRET.
+- Daha önce bu teklifi almış ve %70 paketi istiyor / "evet" diyorsa: DEVRET (kodu ekip üretir).
+- Kod, teslim, video detayı, ücret sorusu gibi süren bir iş birliği konuşmasıysa: DEVRET.
+
+DEVRET (cevap yazma, ekibe bırak): sağlık sorunu, yan etki, hamilelik/emzirme, ilaç; şikâyet; sipariş, kargo, iade, ödeme, kod çalışmıyor; adres/telefon/kişisel veri; bayi, toptan, eczane, ajans, tedarikçi, basın; sesli mesaj/görsel içeriğini anlamadan cevap gerekiyorsa; emin olmadığın her şey.
+SESSIZ: konuşma doğal olarak kapanmışsa ("tamam", "teşekkürler", emoji, beğeni) ve cevap gerekmiyorsa.
+
+ÜRÜNLER (ad (slug)):
+{urunler}
+
+ÇIKTI: Yalnız şu JSON, başka bir şey yazma:
+{{"karar": "CEVAP" | "DEVRET" | "SESSIZ", "metin": "gönderilecek mesaj (yalnız CEVAP'ta)", "gerekce": "tek kısa cümle"}}"""
+
+
+def istem(kullanici: str, ad: str, takipci, gecmis: list[dict], own: set[str]) -> list[dict]:
+    satirlar = []
+    for m in gecmis:
+        kim = "L'CARLIÉ" if (m.get("from") or {}).get("id") in own else "MÜŞTERİ"
+        metin = (m.get("message") or "").strip()
+        if not metin:
+            metin = "[metinsiz: görsel/video/sesli mesaj/hikâye yanıtı ya da beğeni]"
+        satirlar.append("%s %s: %s" % (m["created_time"][:16].replace("T", " "), kim, metin[:300]))
+    sistem = SISTEM.format(urunler=urun_listesi())
+    while True:
+        govde = ("Kişi: %s (@%s), Instagram takipçi sayısı: %s\n\nKONUŞMA (eskiden yeniye, saat UTC):\n%s\n\n"
+                 "Son MÜŞTERİ mesaj(lar)ına cevap ver."
+                 % (ad or kullanici, kullanici, takipci if takipci is not None else "bilinmiyor",
+                    "\n".join(satirlar)))
+        mesajlar = [{"role": "system", "content": sistem}, {"role": "user", "content": govde}]
+        # Claude web istem tavanı 7.400 karakter: sığmazsa en ESKİ mesaj düşer, son mesaj kalır.
+        if len(providers._web_istem(mesajlar)) <= ISTEM_TAVANI or len(satirlar) <= 1:
+            return mesajlar
+        satirlar.pop(0)
+
+
+def coz(metin: str) -> dict:
+    try:
+        d = json.loads(metin[metin.index("{"):metin.rindex("}") + 1])
+    except ValueError:
+        return {"karar": "DEVRET", "gerekce": "model cevabı JSON değil"}
+    d["karar"] = str(d.get("karar") or "").upper().strip()
+    d["metin"] = str(d.get("metin") or "").strip()
+    if d["karar"] not in ("CEVAP", "DEVRET", "SESSIZ"):
+        return {"karar": "DEVRET", "gerekce": "tanınmayan karar %r" % d["karar"]}
+    return d
+
+
+def kapilar(metin: str) -> str:
+    """Boş dönerse metin geçer; değilse DEVRET sebebi."""
+    if not metin:
+        return "boş metin"
+    if len(metin) > 520:
+        return "metin çok uzun (%d)" % len(metin)
+    if TUTAR.search(metin):
+        return "metinde fiyat tutarı var"
+    if KOD.search(metin):
+        return "metinde kupon kodu var"
+    bulgu = compliance.review(metin).blocked
+    if bulgu:
+        return "mevzuat: " + ", ".join(sorted({f.matched for f in bulgu}))[:120]
+    return ""
+
+
+# ---------------------------------------------------------------- ana döngü
+def main() -> int:
+    kuru = "--kuru" in sys.argv or os.environ.get("IG_DM_OTOMATIK", "0") != "1"
+    DURUM.mkdir(parents=True, exist_ok=True)
+    env = ayarlar()
+    jeton, sayfa, ig = env["FB_PAGE_TOKEN"], env["FB_PAGE_ID"], env["IG_USER_ID"]
+    own = {sayfa, ig}
+    simdi = datetime.now(timezone.utc)
+    if not TABAN.exists():
+        # İlk kurulumda geçmişe dalmasın: yalnız son 2 saatin mesajları.
+        TABAN.write_text((simdi - timedelta(hours=2)).isoformat())
+    taban = datetime.fromisoformat(TABAN.read_text().strip())
+    islenen: dict[str, str] = json.loads(ISLENEN.read_text()) if ISLENEN.exists() else {}
+
+    veri = graph(sayfa + "/conversations", jeton, {
+        "platform": "instagram", "limit": 60,
+        "fields": "updated_time,messages.limit(10){id,message,from,created_time}"})
+    adaylar = []
+    for k in veri.get("data", []):
+        mesajlar = (k.get("messages") or {}).get("data") or []
+        if not mesajlar:
+            continue
+        son = mesajlar[0]                      # Graph en yeniyi önce verir
+        if (son.get("from") or {}).get("id") in own or son["id"] in islenen:
+            continue
+        t = zaman(son["created_time"])
+        if t < taban or simdi - t > PENCERE:
+            continue
+        if (simdi - t).total_seconds() < BEKLEME_S:
+            continue                           # birkaç mesaj art arda geliyor olabilir
+        adaylar.append((t, son, list(reversed(mesajlar))))
+    adaylar.sort(key=lambda a: a[0])
+
+    for _, son, gecmis in adaylar[:TUR_TAVANI]:
+        kisi = son["from"]
+        kullanici, kid = kisi.get("username", "?"), kisi["id"]
+        kayit = {"kullanici": kullanici, "mesaj_id": son["id"][-16:], "kuru": kuru}
+        try:
+            profil = graph(kid, jeton, {"fields": "name,follower_count"})
+        except RuntimeError:
+            profil = {}
+        takipci = profil.get("follower_count")
+        kayit["takipci"] = takipci
+
+        if bugunku_otomatik(kullanici) >= GUNLUK_TAVAN:
+            karar = {"karar": "DEVRET", "gerekce": "bugün %d otomatik cevap verildi" % GUNLUK_TAVAN}
+        else:
+            try:
+                cevap = providers.generate(istem(kullanici, profil.get("name", ""), takipci, gecmis, own),
+                                           max_tokens=700, kademe="muhakeme")
+                kayit["saglayici"] = cevap.get("provider")
+                karar = coz(cevap.get("text") or "")
+            except Exception as h:  # noqa: BLE001
+                # Model yoksa (işçi kapalı, kuyruk dolu) mesaj İŞLENMİŞ sayılmaz; sonraki tur dener.
+                defter(dict(kayit, olay="MODEL_YOK", hata=str(h)[:160]))
+                continue
+
+        if karar["karar"] == "CEVAP":
+            sebep = kapilar(karar["metin"])
+            if sebep:
+                karar = {"karar": "DEVRET", "gerekce": "kapı: " + sebep, "taslak": karar["metin"]}
+
+        kayit.update(karar=karar["karar"], gerekce=karar.get("gerekce", "")[:200])
+        if karar["karar"] == "CEVAP":
+            kayit["metin"] = karar["metin"]
+            if kuru:
+                defter(dict(kayit, olay="KURU"))
+            else:
+                try:
+                    graph("me/messages", jeton, govde={"recipient": {"id": kid},
+                                                     "message": {"text": karar["metin"]}})
+                    defter(dict(kayit, olay="GONDERILDI"))
+                except RuntimeError as h:
+                    defter(dict(kayit, olay="GONDERIM_HATA", hata=str(h)))
+                    push("IG cevap gönderilemedi", "@%s: %s" % (kullanici, h))
+        elif karar["karar"] == "DEVRET":
+            if karar.get("taslak"):
+                kayit["taslak"] = karar["taslak"]
+            defter(dict(kayit, olay="DEVRET"))
+            if not kuru:
+                push("Instagram: @%s size devredildi" % kullanici,
+                     "%s — %s" % (karar.get("gerekce", ""), (son.get("message") or "")[:80]))
+        else:
+            defter(dict(kayit, olay="SESSIZ"))
+
+        if not kuru:
+            islenen[son["id"]] = simdi.isoformat(timespec="seconds")
+    # Dosya şişmesin: 7 günden eskiyi at.
+    sinir = (simdi - timedelta(days=7)).isoformat()
+    islenen = {k: v for k, v in islenen.items() if v >= sinir}
+    ISLENEN.write_text(json.dumps(islenen))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

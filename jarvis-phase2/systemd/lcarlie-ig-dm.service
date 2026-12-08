@@ -1,0 +1,19 @@
+[Unit]
+Description=LCARLIE Instagram DM otomatik cevap (Chrome'daki Claude, API yok)
+After=network-online.target docker.service lcarlie-sunucu-isci.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/lcarlie/jarvis-phase2
+# 08.12.2026 sahip: "otomatik gitsin, düşünerek cevap, API kullanma, Chrome üzerinden Claude".
+# Kapatmak için: IG_DM_OTOMATIK=0 (kuru koşu, deftere yazar, göndermez) ya da timer'ı durdur.
+Environment=IG_DM_OTOMATIK=1
+Environment=IG_DM_TUR_TAVANI=6
+Environment=JARVIS_MEMORY_TRANSPORT=local-docker
+Environment=JARVIS_WEB_MODEL=1
+Environment=JARVIS_SUREC_SAGLAYICILARI=claude_web,chatgpt_web
+ExecStart=/usr/bin/flock -n /run/lcarlie-ig-dm.lock /opt/lcarlie/jarvis-phase2/venv/bin/python /opt/lcarlie/jarvis-phase2/scripts/ig-dm-yanitla.py
+TimeoutStartSec=1500
+NoNewPrivileges=true
+UMask=0077
