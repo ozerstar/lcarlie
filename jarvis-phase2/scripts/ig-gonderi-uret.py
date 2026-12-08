@@ -271,7 +271,7 @@ def denetle(caption: str, hashtagler: list) -> tuple:
     if not r.findings:
         return "TEMIZ", None
     return "BULGULU", " · ".join(sorted({
-        "%s: %s" % (f.rule, (getattr(f, "excerpt", "") or "")[:60])
+        "%s: %s" % (f.rule, (f.matched or f.sentence or "")[:90])
         for f in r.findings}))[:900]
 
 

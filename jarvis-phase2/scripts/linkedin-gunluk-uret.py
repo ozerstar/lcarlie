@@ -378,7 +378,7 @@ def oneri_gerekcesi(satir: dict) -> str:
         dt.date.fromisoformat(satir["gun"]).strftime("%d.%m"), lu.EKSEN_ADI[satir["eksen"]])
     son = ("Dayanak: konu \"%s\"; kod denetimi %s; direktör %s. Onaylanırsa %s'dan sonra "
            "%s LinkedIn hesabında yayınlanır, reddedilirse yayınlanmaz. Panel: %s"
-           % (satir["konu"][:80], satir["denetim"], satir["uzman_karari"], saat,
+           % (satir["konu"][:80], satir["denetim"], satir["ukarar"], saat,
               lu.HESAP_ADI[satir.get("hesap", "SAHSI")], PANEL))
     govde = satir["metin"]
     yer = 1950 - len(bas) - len(son) - 2

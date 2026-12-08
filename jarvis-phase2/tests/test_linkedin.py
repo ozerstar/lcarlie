@@ -245,7 +245,7 @@ class TekilSlot(unittest.TestCase):
     def test_oneri_gerekcesi_sinirda(self):
         uret = _yukle("linkedin_uret2", "linkedin-gunluk-uret.py")
         satir = {"gun": "2026-12-02", "slot": "AKSAM", "eksen": "B2B", "konu": "k" * 90,
-                 "metin": "x" * 1700, "denetim": "TEMIZ", "uzman_karari": "GECER"}
+                 "metin": "x" * 1700, "denetim": "TEMIZ", "ukarar": "GECER"}
         g = uret.oneri_gerekcesi(satir)
         self.assertLessEqual(len(g), 2000)
         konu, ozet = WA.ozetle({"payload": {"subject_ref": "linkedin:5", "reason": g}})

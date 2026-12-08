@@ -350,7 +350,7 @@ def olc(ic: dict, havuz: list, urun: dict) -> dict:
     """Bir içeriğin kod ölçümleri. Model değil, kural."""
     ham = _metin_alanlari(ic)
     serbest = ig_ustasi.serbest_iddia(ham)
-    nesne = ig_ustasi.yasak_nesne(ham, tuple(urun.get("zorunlu_uyarilar") or ()))
+    nesne = ig_ustasi.yasak_nesne(ham, tuple(zorunlu_uyarilar(urun)))
     genis, eksik = genislet(ham, havuz)
     caption = _temizle(ic.get("caption", ""), havuz)
     etiketler = [e if str(e).startswith("#") else "#" + str(e)
@@ -402,9 +402,25 @@ def kapidan_gecer(o: dict) -> bool:
             and not o["bicim_notu"])
 
 
+def zorunlu_uyarilar(u: dict) -> list:
+    """Katalog uyarilari + mevzuat kapisinin aradigi ama katalogda olmayan ibareler.
+
+    Katalogdaki gunes uyarilari compliance.SUNSCREEN_REQUIRED ile ayni degil;
+    yazar katalogu aynen kopyalasa bile kapi "zorunlu ibare eksik" diyordu
+    (08.12 BABYSOL: 5 icerigin 5'i dustu). Eksik ibareyi kapinin kendisi soyler.
+    """
+    uyarilar = list(u.get("zorunlu_uyarilar") or [])
+    metin = "\n".join([u.get("ad") or "", u.get("ozet") or ""] + uyarilar)
+    for f in compliance._sunscreen_findings(metin):
+        cumle = f.matched[:1].upper() + f.matched[1:] + "."
+        if cumle not in uyarilar:
+            uyarilar.append(cumle)
+    return uyarilar
+
+
 def yazar_istegi(u: dict, amac: str, havuz: list) -> str:
     cumleler = "\n".join("{S%d} %s" % (i + 1, c) for i, c in enumerate(havuz))
-    uyarilar = "\n".join("- " + x for x in (u.get("zorunlu_uyarilar") or [])[:6])
+    uyarilar = "\n".join("- " + x for x in zorunlu_uyarilar(u)[:10])
     return ("ÜRÜN: %s\nFİYAT: %s TL\nAMAÇ: %s\nÖZET: %s\nKULLANIM: %s\n\n"
             "CÜMLE HAVUZU (ürün etkisi yalnız bunlardan, referansla):\n%s\n\n"
             "ZORUNLU UYARILAR (aynen yazılabilir; iddia gibi kullanılmaz):\n%s\n\n"

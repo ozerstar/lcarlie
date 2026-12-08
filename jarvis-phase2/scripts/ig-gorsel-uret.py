@@ -79,9 +79,13 @@ def main() -> int:
     t0 = time.time()
     # Keep old files as an audit trail, but detach images from content that is
     # not explicitly approved by the content director and compliance gate.
+    # Sahibin onayladigi gonderiye (ONAYLANDI/YAYINLANDI) dokunulmaz: haftalik
+    # hatta direktor alani bos kalir; 25.09'da onaylanan 7 gonderinin gorseli
+    # bu kural yuzunden koparilmisti. Sahip onayi direktor kararinin ustundedir.
     ayrilan = psql("""UPDATE core.ig_gonderi_plani
        SET gorsel_rapor = coalesce(gorsel_rapor, '{}'::jsonb) || jsonb_build_object(\n           'detached_image', gorsel_dosya, 'detached_reason', 'content_not_approved'),\n           gorsel_dosya = NULL
      WHERE gorsel_dosya IS NOT NULL
+       AND durum NOT IN ('ONAYLANDI', 'YAYINLANDI')
        AND (uzman_karari IS DISTINCT FROM 'GECER' OR denetim IS DISTINCT FROM 'TEMIZ')
      RETURNING json_build_object('plan_id', plan_id, 'uzman_karari', uzman_karari,
                                  'denetim', denetim, 'dosya', gorsel_dosya);""")
@@ -91,8 +95,9 @@ def main() -> int:
     paketler = psql("""SELECT row_to_json(t) FROM (
       SELECT plan_id, urun_slug, amac, bicim, kanca, caption, gorsel_brief, gorsel_dosya
         FROM core.ig_gonderi_plani
-       WHERE durum IN ('ONERI', 'ONAYLANDI') AND uzman_karari = 'GECER'
-         AND denetim = 'TEMIZ' AND gorsel_dosya IS NULL
+       WHERE denetim = 'TEMIZ' AND gorsel_dosya IS NULL
+         AND (durum = 'ONAYLANDI'
+              OR (durum = 'ONERI' AND uzman_karari = 'GECER'))
        ORDER BY plan_id) t;""")
     if not paketler:
         print("gorseli olmayan paket yok")

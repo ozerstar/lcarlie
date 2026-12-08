@@ -117,6 +117,16 @@ def _openai_style(url: str, key: str, model: str, messages: list[dict[str, str]]
     data = _post(url, {"model": model, "messages": messages, **limit},
                  {"Authorization": f"Bearer {key}"})
     choice = (data.get("choices") or [{}])[0]
+    # OLCULDU 08.12.2026: gpt-5-mini kucuk bütcenin tamamini akil yurutmeye
+    # harciyor; icerik bos, finish_reason "length" geliyor ("bos cevap").
+    # Gemini kredisi bitince hizli kademede tek yol buydu ve o da bos donuyordu.
+    # Bos gelirse bir kez minimal akil yurutmeyle tekrar istenir.
+    if (new_style and not (choice.get("message") or {}).get("content")
+            and choice.get("finish_reason") == "length"):
+        data = _post(url, {"model": model, "messages": messages, **limit,
+                           "reasoning_effort": "minimal"},
+                     {"Authorization": f"Bearer {key}"})
+        choice = (data.get("choices") or [{}])[0]
     usage = data.get("usage") or {}
     return ((choice.get("message") or {}).get("content", ""),
             str(choice.get("finish_reason") or ""),
