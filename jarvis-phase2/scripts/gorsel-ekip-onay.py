@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import re
 import importlib.util
 import json
 import os
@@ -193,7 +194,8 @@ def duzelt(anahtar: str, aday: dict, sonuc: dict) -> str:
     is_ = tarayici.enqueue_browser_task(
         istem, "chatgpt_image", input_files=girdiler, requested_by="kreatif-ekip-duzeltme",
         idempotency_key="ekip-duzelt:%s:t%d" % (hashlib.sha256(kok.encode()).hexdigest()[:20], tur),
-        amac=("Ekip düzeltmesi tur %d: %s" % (tur, aday.get("baslik") or kok))[:300])
+        amac=("Ekip düzeltmesi tur %d: %s" % (tur, re.sub(r"^(Ekip düzeltmesi tur \d+: )+", "",
+                                                         aday.get("baslik") or kok)))[:300])
     kayit[str(is_["is_id"])] = {"kok": kok, "tur": tur, "ig_dosya": ig_dosya, "onceki": anahtar}
     _duzeltme_kaydet(kayit)
     return "düzeltme kuyruğa girdi: iş #%s (tur %d)" % (is_["is_id"], tur)
