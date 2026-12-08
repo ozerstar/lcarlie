@@ -1,0 +1,11 @@
+[Unit]
+Description=LCARLIE Chrome koprusu bekcisi (nabiz, giris, kota, kuyruk -> Web Push)
+After=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/lcarlie/jarvis-phase2
+Environment=JARVIS_STATE_DIR=/opt/lcarlie/jarvis-phase2/state
+Environment=JARVIS_WEB_STATE_DIR=/opt/lcarlie/jarvis-phase2/state/webconsole
+ExecStart=/opt/lcarlie/jarvis-phase2/venv/bin/python /opt/lcarlie/jarvis-phase2/scripts/kopru-bekci.py
+TimeoutStartSec=120

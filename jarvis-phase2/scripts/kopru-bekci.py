@@ -109,19 +109,25 @@ def main() -> int:
     except (OSError, ValueError):
         onceki = {}
 
+    # Kayıt = "sahibe ULAŞTI". Push gitmezse (abone yok, ağ) sorun kaydedilmez
+    # ve sonraki turda yeniden denenir; alarm.sh kendi dedup'ıyla log'u korur.
+    kayit = dict(onceki)
     for anahtar, metin in simdi.items():
         if anahtar not in onceki:
             sonuc = bildir("Jarvis köprüsü: sorun", metin, "kopru-" + anahtar)
             alarm("DEGRADED", anahtar, "Chrome koprusu: " + anahtar, metin)
             print("YENI %s: %s (%s)" % (anahtar, metin, sonuc))
+            if "abone" in sonuc and "gitmedi" not in sonuc:
+                kayit[anahtar] = metin
     for anahtar in onceki:
         if anahtar not in simdi:
             sonuc = bildir("Jarvis köprüsü düzeldi", "Sorun geçti: %s" % anahtar,
                            "kopru-" + anahtar)
             alarm("COZULDU", anahtar, "Chrome koprusu duzeldi: " + anahtar, "")
             print("DUZELDI %s (%s)" % (anahtar, sonuc))
+            kayit.pop(anahtar, None)
 
-    DURUM.write_text(json.dumps(simdi, ensure_ascii=False), encoding="utf-8")
+    DURUM.write_text(json.dumps(kayit, ensure_ascii=False), encoding="utf-8")
     print("olcum %s · sorun %s" % (json.dumps(o), sorted(simdi) or "yok"))
     return 0
 

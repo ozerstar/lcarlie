@@ -1,0 +1,10 @@
+[Unit]
+Description=Chrome koprusu bekcisi, 5 dakikada bir
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=5min
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target

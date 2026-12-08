@@ -70,6 +70,13 @@ def _write(data: dict) -> None:
             handle.flush()
             os.fsync(handle.fileno())
         os.chmod(temporary_path, 0o600)
+        # 08.12.2026: root olarak calisan bir zamanlayici (olu aboneyi silen
+        # push gonderimi) dosyayi root:root 600 olarak yeniden yazmis; panel
+        # (jarvis-web) 01.12'den beri aboneleri okuyamiyor ve yenisini
+        # kaydedemiyordu. Root yazarsa dosya klasorun sahibine birakilir.
+        if hasattr(os, "geteuid") and os.geteuid() == 0:
+            sahip = os.stat(STATE_DIR)
+            os.chown(temporary_path, sahip.st_uid, sahip.st_gid)
         os.replace(temporary_path, SUBSCRIPTIONS_FILE)
     finally:
         if os.path.exists(temporary_path):
