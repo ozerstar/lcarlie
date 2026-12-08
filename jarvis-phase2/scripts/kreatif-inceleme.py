@@ -176,14 +176,27 @@ def olcumler(im: Image.Image, referans_sicaklik: float | None) -> dict:
 # --------------------------------------------------------------------------
 
 ORTAK = """Sen L'CARLIÉ'nin reklam ekibindesin. Sana yayına ADAY bir reklam
-görseli veriliyor. İşin övmek değil, yayına girmeden önce kusur bulmak.
+görseli veriliyor. Görevin: bu kare YAYINA ÇIKABİLİR Mİ? Kusursuz kare yoktur;
+"daha iyi olabilirdi" bir yayın engeli değildir.
 
 Türkçe yaz. SADECE geçerli JSON döndür:
 {"karar": "GECER | DUZELT | RED",
  "gerekce": "tek paragraf, somut",
- "kusurlar": ["gördüğün somut kusurlar; yoksa boş dizi"]}
+ "kusurlar": ["yalnız KRİTİK kusurlar; yoksa boş dizi"],
+ "notlar": ["engel olmayan iyileştirme önerileri; yoksa boş dizi"]}
 
-DUZELT = fikir doğru ama bu kare düzeltilmeli. RED = bu kare kullanılamaz.
+KRİTİK kusur (yalnız bunlar DUZELT sebebidir):
+  - karede gerçek ürün dışında şişe/kavanoz/tüp/boş ya da markasız ambalaj
+  - ürün bozuk, eğri, yanlış ya da ikinci kez çizilmiş
+  - karedeki başlık/alt yazıda yazım, noktalama ya da dil bilgisi hatası;
+    okunamayan, kesilen, kenardan taşan yazı
+  - tedavi/iyileştirme iması, fiyat, yüzde, rozet gibi fazladan iddia
+  - olumsuz ya da emir kipli dil ("…bırak", "…yapma")
+Estetik tercih, renk/ışık zevki, "daha çarpıcı olabilir", "boşluk fazla" gibi
+görüşler NOT'tur: "notlar"a yaz, karar GECER kalır.
+
+GECER = kritik kusur yok. DUZELT = kritik kusur var, düzeltilerek kullanılabilir.
+RED = kare hiç kullanılamaz (ör. ürün tamamen yanlış).
 
 🔴 GERÇEK ÜRÜN KURALI (sahip, 09.12.2026): karede yalnız L'CARLIÉ'nin gerçek
 ürünü olabilir. Başka şişe, kavanoz, tüp, damlalık, pompa ya da boş / markasız /
@@ -241,10 +254,13 @@ def goz_incele(im: Image.Image, kod: str, ad: str, rubrik: str,
     if not isinstance(veri, dict):
         return {"uye": ad, "departman": kod, "karar": "OKUNAMADI",
                 "gerekce": metin[:200], "kusurlar": []}
-    return {"uye": ad, "departman": kod,
-            "karar": str(veri.get("karar", "?")).upper(),
-            "gerekce": veri.get("gerekce", ""),
-            "kusurlar": [str(x) for x in (veri.get("kusurlar") or [])][:6]}
+    karar = str(veri.get("karar", "?")).upper()
+    kusurlar = [str(x) for x in (veri.get("kusurlar") or []) if str(x).strip()][:6]
+    if karar == "DUZELT" and not kusurlar:
+        karar = "GECER"      # kritik kusur yazmadan DUZELT: görüş, engel değil
+    return {"uye": ad, "departman": kod, "karar": karar,
+            "gerekce": veri.get("gerekce", ""), "kusurlar": kusurlar,
+            "notlar": [str(x) for x in (veri.get("notlar") or []) if str(x).strip()][:6]}
 
 
 # --------------------------------------------------------------------------

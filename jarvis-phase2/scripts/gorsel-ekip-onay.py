@@ -88,8 +88,31 @@ def incele(aday: dict) -> dict | None:
                 for kod, ad, rubrik in ki.GOZLER]
     if all(g["karar"] in ("SORAMADIM", "OKUNAMADI") for g in gorusler):
         return None
-    karar, gerekce = ki.direktor({}, gorusler)
+    karar, gerekce = ekip_karari(gorusler)
     return {"karar": karar, "gerekce": gerekce, "gorusler": gorusler}
+
+
+def ekip_karari(gorusler: list[dict]) -> tuple[str, str]:
+    """Kreatif Direktör kuralı (09.12.2026 sahip: "hiçbir şey onay çıkmıyor").
+
+    Ölçülen: ilk 6 görselin 6'sı 4/4 DUZELT'ti; tek departmanın en küçük itirazı
+    kareyi düşürüyordu. Artık: RED varsa RED · Mevzuat DUZELT derse DUZELT (veto) ·
+    diğer departmanlardan en az İKİSİ kritik kusur bulursa DUZELT · yoksa GECER;
+    tekil itirazlar ve notlar karara gerekçe olarak yazılır.
+    """
+    def ozet(g):
+        return "%s: %s" % (g["uye"], "; ".join(g.get("kusurlar") or [g.get("gerekce", "")])[:200])
+    red = [g for g in gorusler if g["karar"] == "RED"]
+    if red:
+        return "RED", " · ".join(ozet(g) for g in red)
+    duzelt = [g for g in gorusler if g["karar"] == "DUZELT"]
+    mevzuat = [g for g in duzelt if g["departman"] == "MEVZUAT"]
+    if mevzuat or len(duzelt) >= 2:
+        return "DUZELT", " · ".join(ozet(g) for g in duzelt)
+    notlar = [n for g in gorusler for n in (g.get("notlar") or [])][:4]
+    tekil = (" · tekil itiraz (engel değil): " + ozet(duzelt[0])) if duzelt else ""
+    return "GECER", ("kritik kusur yok" + tekil
+                     + ((" · notlar: " + "; ".join(notlar)) if notlar else ""))
 
 
 def yaz(aday: dict, grup: list[str], sonuc: dict) -> None:
