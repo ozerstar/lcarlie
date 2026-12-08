@@ -1,0 +1,11 @@
+[Unit]
+Description=LCARLIE Instagram yorum otomatik cevap - 5 dakikada bir
+
+[Timer]
+OnBootSec=5min
+OnUnitInactiveSec=5min
+AccuracySec=30s
+Persistent=false
+
+[Install]
+WantedBy=timers.target
