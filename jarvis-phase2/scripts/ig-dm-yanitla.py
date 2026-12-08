@@ -75,6 +75,7 @@ GUNLUK_TAVAN = int(os.environ.get("IG_DM_GUNLUK_TAVAN", "6"))    # konuşma baş
 BEKLEME_S = int(os.environ.get("IG_DM_BEKLEME_S", "45"))         # müşteri yazıyor olabilir
 TAKIPCI_SINIRI = 20000
 GUVEN_ORANI = 0.25          # son Reels izlenme ortancası / takipçi; altı = takipçi şüpheli
+ETKILESIM_ORANI = 0.01      # (beğeni+yorum)/izlenme; altı = izlenme satın alınmış (sahip 09.12)
 REELS = DURUM / "reels.json"
 ISTEM_TAVANI = 7200
 PENCERE = timedelta(hours=23, minutes=30)
@@ -165,7 +166,7 @@ Konuşmayı oku, kişinin gerçekte ne istediğini düşün ve ona özel cevap y
 
 UGC / İŞ BİRLİĞİ TEKLİFLERİ (ürün karşılığı video, reklam, tanıtım isteyen içerik üreticileri):
 - Takipçi 20.000'in ALTINDAYSA: Bu ayki UGC iş birliği kotamızın dolduğunu, 1 Ocak'ta yeni dönemde görüşmeyi çok istediğimizi söyle, yeni yıl dileği ekle; o zamana kadar istediği üründen en fazla 3 adedi %70 indirimle deneyebileceği UGC paketimiz olduğunu, ilgilenirse detayları paylaşabileceğimizi belirt. Kendi cümlelerinle, kişinin mesajına değinerek yaz.
-- Takipçi doğruluğu: kişi satırındaki "Reels güveni" son Reels izlenme ortancasının takipçiye oranıdır. %25 ve üstü GÜVENLİ hesap; altı takipçisi şüpheli (satın alınmış/etkileşimsiz) hesap.
+- Takipçi doğruluğu: kişi satırındaki "Reels güveni" hazır hesaplanmış karardır (izlenme ortancası takipçinin %25'i ve üstü VE beğeni+yorum izlenmenin %1'i ve üstü ise GÜVENLİ; biri tutmazsa ŞÜPHELİ: takipçi ya da izlenme satın alınmış). Bu kararı değiştirme.
 - Takipçi 20.000 ve ÜSTÜ ve Reels güveni GÜVENLİ ise: DEVRET (gerekçede oranı yaz; karar sahibin).
 - Takipçi 20.000 ve ÜSTÜ ama Reels güveni ŞÜPHELİ ise: 20.000 altı gibi davran (kota dolu + 1 Ocak + %70 paket); takipçi ya da oran konusundan hiç bahsetme.
 - Takipçi ya da Reels güveni bilinmiyorsa ve takipçi 20.000 üstü olabilirse: DEVRET.
@@ -183,7 +184,10 @@ SESSIZ: konuşma doğal olarak kapanmışsa ("tamam", "teşekkürler", emoji, be
 
 
 def reels_guveni(kullanici: str, takipci) -> tuple[str, float | None]:
-    """İsteme girecek satır ve oran. Ölçüm günde bir kez yapılır (reels.json önbelleği)."""
+    """İsteme girecek satır ve oran. Ölçüm günde bir kez yapılır (reels.json önbelleği).
+    20.000 altında karar değişmediği için ölçülmez."""
+    if not takipci or takipci < TAKIPCI_SINIRI:
+        return "ölçülmedi (20.000 altı)", None
     onbellek = json.loads(REELS.read_text()) if REELS.exists() else {}
     kayit = onbellek.get(kullanici)
     simdi = datetime.now(timezone.utc)
@@ -199,9 +203,17 @@ def reels_guveni(kullanici: str, takipci) -> tuple[str, float | None]:
     if not olcum or not takipci:
         return "bilinmiyor (Reels okunamadı)", None
     oran = olcum["ortanca"] / takipci
-    return ("%s — son %d Reels izlenme ortancası %d, takipçinin %%%.0f'i"
-            % ("GÜVENLİ" if oran >= GUVEN_ORANI else "ŞÜPHELİ", olcum["adet"], olcum["ortanca"],
-               oran * 100), oran)
+    etk = olcum.get("etkilesim_orani")
+    if oran < GUVEN_ORANI or (etk is not None and etk < ETKILESIM_ORANI):
+        durum = "ŞÜPHELİ"
+    elif etk is None:
+        durum = "bilinmiyor (etkileşim okunamadı)"
+    else:
+        durum = "GÜVENLİ"
+    return ("%s — son %d Reels izlenme ortancası %d (takipçiye oran %%%.0f), "
+            "beğeni+yorum/izlenme %s"
+            % (durum, olcum["adet"], olcum["ortanca"], oran * 100,
+               "%%%.2f" % (etk * 100) if etk is not None else "okunamadı"), oran)
 
 
 def istem(kullanici: str, ad: str, takipci, gecmis: list[dict], own: set[str],
