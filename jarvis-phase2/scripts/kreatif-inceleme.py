@@ -185,6 +185,10 @@ Türkçe yaz. SADECE geçerli JSON döndür:
 
 DUZELT = fikir doğru ama bu kare düzeltilmeli. RED = bu kare kullanılamaz.
 
+🔴 GERÇEK ÜRÜN KURALI (sahip, 09.12.2026): karede yalnız L'CARLIÉ'nin gerçek
+ürünü olabilir. Başka şişe, kavanoz, tüp, damlalık, pompa ya da boş / markasız /
+uydurma bir kozmetik ambalajı görürsen karar en az DUZELT'tir ve kusurlara yaz.
+
 🔴 AMBALAJIN ÜZERİNDEKİ YAZININ DOĞRU OLUP OLMADIĞINI SÖYLEME. Ölçüldü:
 görme modelleri o yazıyı tanıdıkları marka adına göre kafalarında düzeltiyor,
 bu yüzden senin oradaki hükmün güvenilmez. O kontrol insana bırakıldı."""

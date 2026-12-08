@@ -141,6 +141,19 @@ def _psql(sql: str, rol: str, *, degiskenler: dict[str, str] | None = None,
 # --------------------------------------------------------------------------
 # İŞ EKLEME — Jarvis ve ekip üyeleri buradan çağırır
 # --------------------------------------------------------------------------
+# 09.12.2026 sahip: "resimlerde gerçek ürün görselleri kullanılacak; boş şişe
+# fln kullanmayacağız." Ölçüldü: CALMAROS gönderisinde (plan 213) gerçek sprey
+# şişesinin yanına markasız bir krem kavanozu kondu. Kural her görsel isteğine
+# kod tarafından eklenir; modelden ya da çağırandan beklenmez.
+URUN_KURALI = (
+    "PRODUCT RULE (mandatory): if a product appears, it must be the real L'CARLIÉ product "
+    "exactly as in the attached product photo. Never add any other bottle, jar, tube, dropper, "
+    "pump, cosmetic container or packaging — no empty, blank, generic, unbranded, mock-up or "
+    "invented products anywhere in the frame (no shelves of white bottles, no amber dropper "
+    "bottles, no hands holding a blank bottle). If no product photo is attached, show NO "
+    "cosmetic product or container at all.")
+
+
 def enqueue_browser_task(prompt: str, target: str,
                          input_files: list[str] | None = None,
                          requested_by: str = "jarvis",
@@ -184,6 +197,9 @@ def enqueue_browser_task(prompt: str, target: str,
     # Sahibin beğenmediği görsellerin nedenleri (Görsel onayları ekranı) her yeni
     # görsel istemine eklenir. Mevzuat kapısı sahibin yorumuna değil isteme bakar;
     # blok sığmazsa kısaltılır, okunamazsa boş kalır ve üretim sürer.
+    if target == "chatgpt_image" and URUN_KURALI not in istem:
+        # Kural zorunlu: istem tavana dayanmışsa kural için yer gövdeden açılır.
+        istem = istem[:EN_COK_ISTEM - len(URUN_KURALI) - 2] + "\n\n" + URUN_KURALI
     if target == "chatgpt_image":
         from .gorsel_tercih import kacinilacaklar_metni
         blok = kacinilacaklar_metni()
