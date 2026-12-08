@@ -52,8 +52,11 @@ KARAR:
 - Yalnız emoji, yalnız arkadaş etiketleme, spam, reklam, anlamsız yorum, başka hesabın tanıtımı: SESSIZ.
 - Emin değilsen: DEVRET.
 
+ÖZEL DM ("dm" alanı): Yorumda DM'e davet ettiysen (fiyat, sipariş, nereden alınır, ürün önerisi, iş birliği), kişiye ayrıca özel bir DM yaz; yorumda bilgi verme ama DM'de ver. DM kuralları: "siz" dili, en fazla 3 cümle ve 350 karakter, sıcak, emir kipi yok, olumsuz dil yok, soruyla bitirme; fiyat rakamı yazma, ilgili ürün sayfası linkiyle bitir: https://www.lcarlie.shop/product-page/<slug> (ürün belli değilse https://www.lcarlie.shop). Kod verme. İş birliği teklifinde yalnız teşekkür et ve detayları DM'den konuşabileceğimizi söyle. Kişi zaten "DM'e bakar mısınız" diyorsa dm alanını boş bırak (konuşma zaten açık). Diğer durumlarda dm boş.
+ÜRÜNLER (AD (slug)): {urunler}
+
 ÇIKTI: Yalnız şu JSON:
-{"karar": "CEVAP" | "DEVRET" | "SESSIZ", "metin": "yorum yanıtı (yalnız CEVAP'ta)", "gerekce": "tek kısa cümle"}"""
+{{"karar": "CEVAP" | "DEVRET" | "SESSIZ", "metin": "yorum yanıtı (yalnız CEVAP'ta)", "dm": "özel DM metni ya da boş", "gerekce": "tek kısa cümle"}}"""
 
 
 def defter(kayit: dict) -> None:
@@ -67,7 +70,25 @@ def istem(kullanici: str, yorum: str, aciklama: str, onceki: list[str]) -> list[
              % ((aciklama or "-")[:600].replace("\n", " "),
                 ("AYNI KİŞİNİN ÖNCEKİ YORUMLARI: %s\n\n" % " | ".join(onceki)) if onceki else "",
                 kullanici, yorum[:500]))
-    return [{"role": "system", "content": SISTEM}, {"role": "user", "content": govde}]
+    return [{"role": "system", "content": SISTEM.format(urunler=dm.urun_listesi())}, {"role": "user", "content": govde}]
+
+
+def ozel_dm(y: dict, karar: dict, kayit: dict, jeton: str, simdi: datetime) -> None:
+    """Yorum sahibine yoruma bağlı TEK özel DM (Meta: yorumdan sonraki 7 gün, yorum başına bir kez).
+    Kişi yazarsa konuşma DM sistemine (ig-dm-yanitla) geçer."""
+    metin = str(karar.get("dm") or "").strip()
+    if not metin or simdi - dm.zaman(y["timestamp"]) > timedelta(days=7):
+        return
+    sebep = dm.kapilar(metin)
+    if sebep:
+        defter(dict(kayit, olay="OZEL_DM_KAPI", sebep=sebep, taslak=metin))
+        return
+    try:
+        dm.graph("me/messages", jeton, govde={"recipient": {"comment_id": y["id"]},
+                                               "message": {"text": metin}})
+        defter(dict(kayit, olay="OZEL_DM", metin=metin))
+    except RuntimeError as h:
+        defter(dict(kayit, olay="OZEL_DM_HATA", hata=str(h)[:160]))
 
 
 def main() -> int:
@@ -135,6 +156,7 @@ def main() -> int:
             kayit.update(karar=karar["karar"], gerekce=karar.get("gerekce", "")[:200])
             if karar["karar"] == "CEVAP":
                 kayit["metin"] = karar["metin"]
+                kayit["dm"] = karar.get("dm") or None
                 if kuru:
                     defter(dict(kayit, olay="KURU"))
                 else:
@@ -144,6 +166,7 @@ def main() -> int:
                     except RuntimeError as h:
                         defter(dict(kayit, olay="GONDERIM_HATA", hata=str(h)))
                         continue
+                    ozel_dm(y, karar, kayit, jeton, simdi)
             elif karar["karar"] == "DEVRET":
                 if karar.get("taslak"):
                     kayit["taslak"] = karar["taslak"]
