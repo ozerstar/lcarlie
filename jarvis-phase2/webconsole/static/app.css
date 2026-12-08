@@ -4683,6 +4683,7 @@ html, body { max-width: 100%; overflow-x: hidden; }
 .go-kart-alt { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px 14px; font-size: 13px; }
 .go-kart-alt > * { flex-shrink: 0; }
 .go-kart-alt a { color: var(--deep, #365f49); font-size: 12px; }
+.go-kart-alt .go-meta { color: var(--muted, #6b6b6b); font-size: 12px; }
 .go-kart-alt details p { white-space: pre-line; color: var(--muted); max-height: 160px; overflow: auto; }
 .go-dugmeler { display: flex; gap: 14px; }
 .go-dugmeler button, .go-neden-dugme button { min-height: 46px; padding: 10px 22px; border-radius: 999px; font-weight: 700; border: 1px solid var(--line); background: var(--surface, #fffdf8); color: var(--ink); cursor: pointer; }

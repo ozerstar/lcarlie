@@ -542,7 +542,9 @@ def gorsel_kuyruga(k: bh.Kuyruk, r: dict, kuru: bool, hangi: tuple = ("kapak", "
         if kuru:
             isler[tur] = {"istem": istem, "is_id": None, "urunler": urunler, "kuru": True}
             continue
-        s = tarayici.enqueue_browser_task(istem, "chatgpt_image", requested_by=ISTEYEN,
+        amac = "Blog yazısı %s görseli: %s" % (
+            "kapak" if tur == "kapak" else "iç", ic.get("baslik") or r.get("slug") or "?")
+        s = tarayici.enqueue_browser_task(istem, "chatgpt_image", requested_by=ISTEYEN, amac=amac,
                                           input_files=[referans_hazirla(u) for u in urunler] or None,
                                           idempotency_key="blog:%s:%s:v%d" % (r["slug"][:60], tur, n))
         isler[tur] = {"istem": istem, "is_id": s["is_id"], "deneme": n, "urunler": urunler,

@@ -126,7 +126,9 @@ def main() -> int:
                 f"Headline: {baslik}. Support line: {alt_metin(p)}. "
                 f"Art direction: {istem}. Aspect ratio {oran}.")
             kare = gpt_gorsel.chatgpt_web_gorsel(
-                istem, oran, [urun_yolu, gpt_gorsel.VARLIK / "logo" / "lcarlie-logo.png"])
+                istem, oran, [urun_yolu, gpt_gorsel.VARLIK / "logo" / "lcarlie-logo.png"],
+                amac="Instagram gönderisi #%s · %s · %s: %s" % (
+                    p["plan_id"], p["urun_slug"], p.get("amac") or bicim, baslik[:80]))
             sahne_dizin = CIKTI
             sahne_dizin.mkdir(parents=True, exist_ok=True)
             ad = "jarvis-gpt-web-%s-%s.jpg" % (p["urun_slug"], str(p["plan_id"]))

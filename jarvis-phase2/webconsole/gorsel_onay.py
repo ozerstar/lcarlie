@@ -32,6 +32,33 @@ class OnayHatasi(ValueError):
     pass
 
 
+# 09.12.2026: görselin ne için, kimin isteğiyle, ne zaman üretildiği kartta yazar.
+ISTEYEN_AD = {"tasarim-departmani": "Tasarım departmanı", "blog-hatti": "Blog hattı",
+              "tarayici-yedek": "Yedek hat"}
+ESKI_AMAC = {"blog-hatti": "Blog yazısı görseli (eski kayıt)",
+             "tasarim-departmani": "Reklam / Instagram görseli (eski kayıt)"}
+
+
+def _isteyen_adi(isteyen: str) -> str:
+    isteyen = str(isteyen or "")
+    if isteyen.startswith("panel:"):
+        return "Panelden " + isteyen.split(":", 1)[1]
+    return ISTEYEN_AD.get(isteyen, isteyen.replace("-", " ") or "Jarvis")
+
+
+def _tarih(deger, dosya: Path) -> str:
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    tz = ZoneInfo("Europe/Istanbul")
+    try:
+        an = datetime.fromisoformat(str(deger)) if deger else None
+    except ValueError:
+        an = None
+    if an is None:
+        an = datetime.fromtimestamp(dosya.stat().st_mtime, tz)
+    return an.astimezone(tz).strftime("%d.%m.%Y %H:%M")
+
+
 def _adaylar(tarayici_dir: Path, kreatif_dir: Path) -> dict[str, dict]:
     """anahtar → görsel bilgisi. Anahtar, panelin servis ettiği yolun kendisidir."""
     adaylar: dict[str, tuple[float, dict]] = {}
@@ -50,9 +77,13 @@ def _adaylar(tarayici_dir: Path, kreatif_dir: Path) -> dict[str, dict]:
                 if ad.startswith(("ekran-", "EKSIK:", ".")) or "/" in ad or not ad.lower().endswith(GORSEL) or not dosya.is_file():
                     continue
                 anahtar = f"tarayici/{slug}-dosyalar/{ad}"
+                isteyen = str(kayit.get("isteyen") or "")
+                amac = kayit.get("amac") or ESKI_AMAC.get(isteyen) or (
+                    "Panelden istek (eski kayıt)" if isteyen.startswith("panel:") else "Amaç kaydedilmemiş (eski kayıt)")
                 adaylar[anahtar] = (dosya.stat().st_mtime, {
                     "kaynak": "tarayici", "_yol": dosya, "url": f"/tarayici/{slug}-dosyalar/{quote(ad)}",
-                    "baslik": f"ChatGPT görseli · iş #{kayit.get('is_id')}",
+                    "baslik": str(amac)[:200], "isteyen": _isteyen_adi(isteyen),
+                    "tarih": _tarih(kayit.get("olusturuldu"), dosya), "is_no": kayit.get("is_id"),
                     "aciklama": str(kayit.get("istem") or "")[:400]})
     if kreatif_dir.is_dir():
         for dosya in kreatif_dir.glob("*-gorseller/*"):
@@ -62,14 +93,16 @@ def _adaylar(tarayici_dir: Path, kreatif_dir: Path) -> dict[str, dict]:
             anahtar = f"kreatif/{dosya.parent.name}/{dosya.name}"
             adaylar[anahtar] = (dosya.stat().st_mtime, {
                 "kaynak": "kreatif", "_yol": dosya, "url": f"/kreatif/{quote(dosya.parent.name)}/{quote(dosya.name)}",
-                "baslik": f"Kreatif · {parti.split('-')[0].upper()}", "aciklama": parti})
+                "baslik": f"Reklam görseli · {parti.split('-')[0].upper()} · kreatif parti",
+                "isteyen": "Tasarım departmanı", "tarih": _tarih(None, dosya), "aciklama": parti})
     if IG_DIR.is_dir():
         for dosya in IG_DIR.glob("jarvis-gpt-web-*"):
             if dosya.is_file() and dosya.name.lower().endswith(GORSEL):
                 urun = dosya.stem[len("jarvis-gpt-web-"):].rsplit("-", 1)[0]
                 adaylar[f"gonderi-gorsel/{dosya.name}"] = (dosya.stat().st_mtime, {
                     "kaynak": "ig", "_yol": dosya, "url": f"/gonderi-gorsel/{quote(dosya.name)}",
-                    "baslik": f"Instagram · {urun.replace('-', ' ').upper()}", "aciklama": ""})
+                    "baslik": f"Instagram gönderisi · {urun.replace('-', ' ').upper()}",
+                    "isteyen": "Instagram planı", "tarih": _tarih(None, dosya), "aciklama": ""})
     sirali = sorted(adaylar.items(), key=lambda kv: kv[1][0], reverse=True)
     return {anahtar: dict(bilgi, anahtar=anahtar) for anahtar, (_t, bilgi) in sirali}
 

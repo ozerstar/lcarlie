@@ -1120,7 +1120,11 @@ async function loadCreative() {
     for (const batch of ready) {
       const section = document.createElement('section'); section.className = 'creative-batch';
       const heading = document.createElement('h2'); heading.textContent = batch.urun_adi || batch.parti;
-      const count = document.createElement('p'); count.textContent = `${batch.kareler.length} görsel · Dokunarak büyüt`;
+      const uretildi = batch.uretildi ? new Date(batch.uretildi) : null;
+      const tarih = uretildi && !Number.isNaN(uretildi.getTime())
+        ? uretildi.toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+      const count = document.createElement('p');
+      count.textContent = ['Reklam görseli', tarih, `${batch.kareler.length} görsel`, 'Dokunarak büyüt'].filter(Boolean).join(' · ');
       const gallery = document.createElement('div'); gallery.className = 'creative-gallery';
       for (const frame of batch.kareler) {
         if (!/^\/kreatif\/[\w./-]+\.(?:jpe?g|png)$/i.test(frame.url || '')) continue;

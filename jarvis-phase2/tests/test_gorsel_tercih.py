@@ -36,7 +36,8 @@ class IstemeEklenir(unittest.TestCase):
         with mock.patch("jarvis.gorsel_tercih.kacinilacaklar_metni", return_value="OWNER'S IMAGE FEEDBACK — x"), \
              mock.patch.object(tarayici, "_psql", return_value=["7"]) as psql, \
              mock.patch.object(tarayici, "_girdi_dogrula", return_value=[]):
-            tarayici.enqueue_browser_task(istem, hedef, idempotency_key="test:gorsel:0001")
+            tarayici.enqueue_browser_task(istem, hedef, idempotency_key="test:gorsel:0001",
+                                       amac="Test: tercih blogu istem eklentisi")
         return psql.call_args.kwargs["degiskenler"]["istem"]
 
     def test_gorsel_isine_eklenir(self):

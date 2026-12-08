@@ -189,6 +189,7 @@ def is_ekle(kuyruk_dir: str | Path | None, istem: str,
         try:
             is_ = tarayici.enqueue_browser_task(
                 metin, "chatgpt_image", requested_by="panel:%s" % str(isteyen)[:40],
+                amac="Panelden istek (%s): %s" % (str(isteyen)[:40], " ".join(istem.split())[:120]),
                 idempotency_key="panel-gorsel:%s:%d" % (kayit["id"], sira))
         except Exception as exc:  # noqa: BLE001 - mevzuat kapısı ya da kuyruk hatası panelde görünür
             raise IsHatasi("gorsel isi kuyruga girmedi: %s" % str(exc)[:200]) from None

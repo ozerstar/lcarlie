@@ -142,11 +142,11 @@ _URUN_ONEKI = ""
 
 
 def chatgpt_web_gorsel(istem: str, oran: str, girdi_dosyalari: list[Path],
-                        zaman_asimi_s: int = 1800) -> Image.Image:
+                        zaman_asimi_s: int = 1800, amac: str = "") -> Image.Image:
     from jarvis import tarayici as browser_queue
     is_ = browser_queue.enqueue_browser_task(
         istem, "chatgpt_image", input_files=[str(p.resolve()) for p in girdi_dosyalari],
-        requested_by="tasarim-departmani",
+        requested_by="tasarim-departmani", amac=amac,
         idempotency_key="gptwork:" + uuid.uuid4().hex)
     print(f"GPT Work Chrome kuyruğuna eklendi: iş {is_['is_id']}", flush=True)
     bitis = time.monotonic() + zaman_asimi_s
@@ -174,7 +174,8 @@ def chatgpt_web_gorsel(istem: str, oran: str, girdi_dosyalari: list[Path],
 def montaj_uret(sahne: str, ust: str, alt: str, oran: str,
                 urun_yolu: Path, logo_yolu: Path, etiket: str,
                 stil_referansi: Path | None = None,
-                revizyon_notu: str = "", urun_adi: str = "HYDRAVIE") -> Image.Image:
+                revizyon_notu: str = "", urun_adi: str = "HYDRAVIE",
+                amac: str = "") -> Image.Image:
     """GPT creates the whole ad and copy; review notes guide autonomous revisions."""
     if not urun_yolu.is_file() or not logo_yolu.is_file():
         raise gk.GorselHatasi("urun fotografi veya resmi logo bulunamadi")
@@ -208,7 +209,7 @@ def montaj_uret(sahne: str, ust: str, alt: str, oran: str,
     if stil_referansi is not None:
         dosyalar.append(Path(stil_referansi))
     dosyalar.append(logo_yolu)
-    return chatgpt_web_gorsel(istem, oran, dosyalar)
+    return chatgpt_web_gorsel(istem, oran, dosyalar, amac=amac)
 
 # ══════════════════════════════════════════════════════════════════════════
 # 🔴 OTOMATİK AMBALAJ DENETİMİ DENENDİ VE ÇALIŞMIYOR — KALDIRILDI
@@ -322,7 +323,10 @@ def main() -> int:
                 sahne, ust, alt, oran, urun_yolu, logo_yolu, etiket,
                 stil_referansi=a.stil_referans,
                 revizyon_notu=str(g.get("revizyon_notu") or ""),
-                urun_adi=str((brief.get("urun") or {}).get("urun_adi") or "HYDRAVIE").split("|")[0].strip())
+                urun_adi=str((brief.get("urun") or {}).get("urun_adi") or "HYDRAVIE").split("|")[0].strip(),
+                amac="Reklam görseli · %s · parti %s · kare %d/%d%s" % (
+                    str((brief.get("urun") or {}).get("urun_adi") or "?").split("|")[0].strip(),
+                    bp.stem, n, len(gorseller), (": " + str(g.get("ad"))[:80]) if g.get("ad") else ""))
         except (OSError, RuntimeError, ValueError) as e:
             print(f"{n}. HATA: {str(e)[:160]}", file=sys.stderr)
             hata += 1

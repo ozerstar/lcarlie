@@ -4420,7 +4420,7 @@ function goCiz() {
   yuva.innerHTML = g ? `<article class="go-kart" id="goAktif" tabindex="0" aria-label="${tsAttr(g.baslik)}">
       <img src="${tsAttr(g.url)}" alt="${tsAttr(g.baslik)}" draggable="false">
       <span class="go-etiket go-etiket-evet" aria-hidden="true">BEĞENDİM</span><span class="go-etiket go-etiket-hayir" aria-hidden="true">BEĞENMEDİM</span>
-      <div class="go-kart-alt"><strong>${escapeHtml(g.baslik)}</strong>${g.aciklama ? `<details><summary>İstenen</summary><p>${escapeHtml(g.aciklama)}</p></details>` : ''}<a href="${tsAttr(g.url)}" target="_blank" rel="noopener">Tam boy aç</a></div>
+      <div class="go-kart-alt"><strong>${escapeHtml(g.baslik)}</strong><small class="go-meta">${escapeHtml([g.isteyen, g.tarih, g.is_no ? 'iş #' + g.is_no : ''].filter(Boolean).join(' · '))}</small>${g.aciklama ? `<details><summary>İstenen</summary><p>${escapeHtml(g.aciklama)}</p></details>` : ''}<a href="${tsAttr(g.url)}" target="_blank" rel="noopener">Tam boy aç</a></div>
     </article>` : '<p class="fm-empty go-bitti">Onay bekleyen görsel yok. Yeni görsel üretildiğinde burada belirir.</p>';
   if (g) goSuruklemeBagla(document.getElementById('goAktif'));
   const ogr = document.getElementById('goOgrenilen'), nedenler = o.nedenler || [], yorumlar = o.yorumlar || [];

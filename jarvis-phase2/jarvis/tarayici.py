@@ -145,7 +145,8 @@ def enqueue_browser_task(prompt: str, target: str,
                          input_files: list[str] | None = None,
                          requested_by: str = "jarvis",
                          idempotency_key: str | None = None,
-                         uyum_kapisi: bool = True) -> dict[str, Any]:
+                         uyum_kapisi: bool = True,
+                         amac: str | None = None) -> dict[str, Any]:
     """Tarayıcı işini kuyruğa koyar. Mevzuat kapısını geçmeyen istem GİRMEZ.
 
     `input_files`, sunucudaki yolların listesidir (worker onları indirir).
@@ -153,6 +154,7 @@ def enqueue_browser_task(prompt: str, target: str,
     kez gelirse ikinci kez iş AÇILMAZ, var olanın kimliği döner.
     """
     istem = (prompt or "").strip()
+    amac = " ".join((amac or "").split())[:300]
     if target not in HEDEFLER:
         raise TarayiciHatasi("hedef su degerlerden biri olmali: %s"
                              % ", ".join(HEDEFLER))
@@ -171,6 +173,13 @@ def enqueue_browser_task(prompt: str, target: str,
     inceleme = compliance.review(istem if uyum_kapisi else "")
     if uyum_kapisi and inceleme.blocked:
         raise UyumEngelledi(inceleme.blocked)
+
+    # Mevzuat kapısından SONRA: yasaklı iddia amaç hatasının arkasına saklanmasın.
+    # 09.12.2026 sahip: "görselleri rastgele kafaya göre üretmesinler; ne için
+    # üretildiği ve tarihi Jarvis'te yazsın." Görsel işi amaçsız kuyruğa
+    # girmez (aynı kural veritabanında da var: core.tarayici_isi_ekle).
+    if target == "chatgpt_image" and len(amac) < 8:
+        raise TarayiciHatasi("gorsel isi amacsiz eklenemez: ne icin uretildigini yaz (amac=)")
 
     # Sahibin beğenmediği görsellerin nedenleri (Görsel onayları ekranı) her yeni
     # görsel istemine eklenir. Mevzuat kapısı sahibin yorumuna değil isteme bakar;
@@ -193,11 +202,12 @@ def enqueue_browser_task(prompt: str, target: str,
 
     satirlar = _psql(
         "SELECT core.tarayici_isi_ekle(:'isteyen', :'hedef', :'istem', "
-        ":'idem', :'girdi'::jsonb);",
+        ":'idem', :'girdi'::jsonb, :'amac');",
         "ai_writer",
         degiskenler={"isteyen": str(requested_by)[:80], "hedef": target,
                      "istem": istem, "idem": idempotency_key,
-                     "girdi": json.dumps(dosyalar, ensure_ascii=False)},
+                     "girdi": json.dumps(dosyalar, ensure_ascii=False),
+                     "amac": amac},
     )
     if not satirlar:
         raise TarayiciHatasi("is eklendi ama kimlik donmedi")
@@ -330,7 +340,8 @@ def sunulacaklar(limit: int = 20) -> list[dict[str, Any]]:
         "'istem', istem, 'durum', durum, 'isteyen', isteyen, "
         "'sonuc_metin', sonuc_metin, 'sonuc_dosyalari', sonuc_dosyalari, "
         "'ekran_goruntusu', ekran_goruntusu, 'hata', hata, "
-        "'deneme', deneme, 'olusturuldu', olusturuldu)::text "
+        "'deneme', deneme, 'olusturuldu', olusturuldu, "
+        "'amac', core.tarayici_isi_amac(is_id))::text "
         "FROM core.tarayici_sunulacak(:'limit'::integer);",
         "ai_reader", degiskenler={"limit": str(int(limit))})
     return [json.loads(s) for s in satirlar]
@@ -362,6 +373,16 @@ def sonuc_uyum(sonuc_metin: str | None) -> dict[str, Any]:
         "not": ("Kademe 1 mekanik taramadır. Bulgu çıkmaması yayın onayı "
                 "değildir; görsel yargı ve konumlandırma onayı insana aittir."),
     }
+
+
+def isi_amaci(is_id: int) -> str | None:
+    """Görsel işinin ne için istendiği (core.tarayici_isi.amac)."""
+    try:
+        satirlar = _psql("SELECT coalesce(core.tarayici_isi_amac(:'is_id'::bigint), '');",
+                         "ai_reader", degiskenler={"is_id": str(int(is_id))})
+    except TarayiciHatasi:
+        return None
+    return (satirlar[0].strip() if satirlar else "") or None
 
 
 def isi_sonucu(is_id: int) -> dict[str, Any] | None:

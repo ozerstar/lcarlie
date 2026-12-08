@@ -323,6 +323,8 @@ def sonucu_sun(is_: dict) -> dict:
     DURUM_KOK.mkdir(parents=True, exist_ok=True)
     kayit = {"is_id": is_id, "slug": slug, "hedef": is_.get("hedef"),
              "isteyen": is_.get("isteyen"), "durum": is_.get("durum"),
+             "amac": is_.get("amac"),
+             "olusturuldu": is_.get("olusturuldu"),
              "istem": is_.get("istem"), "sonuc_metin": is_.get("sonuc_metin"),
              "dosyalar": konan, "hata": is_.get("hata"),
              "deneme": is_.get("deneme"), "uyum": uyum, "yedek": yedek,
