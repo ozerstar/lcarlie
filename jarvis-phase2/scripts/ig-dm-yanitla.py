@@ -42,6 +42,8 @@ os.environ.setdefault("JARVIS_MEMORY_TRANSPORT", "local-docker")   # sunucunun k
 
 from jarvis import compliance, providers, tarayici  # noqa: E402
 
+import ig_reels  # noqa: E402  (aynı klasör)
+
 
 def _en_taze_nabiz() -> dict:
     """tarayici.nabiz() ada göre İLK işçiye bakıyor (01.12'den beri susan pc1-chrome);
@@ -72,6 +74,8 @@ TUR_TAVANI = int(os.environ.get("IG_DM_TUR_TAVANI", "4"))        # tur başına 
 GUNLUK_TAVAN = int(os.environ.get("IG_DM_GUNLUK_TAVAN", "6"))    # konuşma başına/gün
 BEKLEME_S = int(os.environ.get("IG_DM_BEKLEME_S", "45"))         # müşteri yazıyor olabilir
 TAKIPCI_SINIRI = 20000
+GUVEN_ORANI = 0.25          # son Reels izlenme ortancası / takipçi; altı = takipçi şüpheli
+REELS = DURUM / "reels.json"
 ISTEM_TAVANI = 7200
 PENCERE = timedelta(hours=23, minutes=30)
 
@@ -161,7 +165,10 @@ Konuşmayı oku, kişinin gerçekte ne istediğini düşün ve ona özel cevap y
 
 UGC / İŞ BİRLİĞİ TEKLİFLERİ (ürün karşılığı video, reklam, tanıtım isteyen içerik üreticileri):
 - Takipçi 20.000'in ALTINDAYSA: Bu ayki UGC iş birliği kotamızın dolduğunu, 1 Ocak'ta yeni dönemde görüşmeyi çok istediğimizi söyle, yeni yıl dileği ekle; o zamana kadar istediği üründen en fazla 3 adedi %70 indirimle deneyebileceği UGC paketimiz olduğunu, ilgilenirse detayları paylaşabileceğimizi belirt. Kendi cümlelerinle, kişinin mesajına değinerek yaz.
-- Takipçi 20.000 ve ÜSTÜYSE ya da bilinmiyorsa: DEVRET.
+- Takipçi doğruluğu: kişi satırındaki "Reels güveni" son Reels izlenme ortancasının takipçiye oranıdır. %25 ve üstü GÜVENLİ hesap; altı takipçisi şüpheli (satın alınmış/etkileşimsiz) hesap.
+- Takipçi 20.000 ve ÜSTÜ ve Reels güveni GÜVENLİ ise: DEVRET (gerekçede oranı yaz; karar sahibin).
+- Takipçi 20.000 ve ÜSTÜ ama Reels güveni ŞÜPHELİ ise: 20.000 altı gibi davran (kota dolu + 1 Ocak + %70 paket); takipçi ya da oran konusundan hiç bahsetme.
+- Takipçi ya da Reels güveni bilinmiyorsa ve takipçi 20.000 üstü olabilirse: DEVRET.
 - Daha önce bu teklifi almış ve %70 paketi istiyor / "evet" diyorsa: DEVRET (kodu ekip üretir).
 - Kod, teslim, video detayı, ücret sorusu gibi süren bir iş birliği konuşmasıysa: DEVRET.
 
@@ -175,7 +182,30 @@ SESSIZ: konuşma doğal olarak kapanmışsa ("tamam", "teşekkürler", emoji, be
 {{"karar": "CEVAP" | "DEVRET" | "SESSIZ", "metin": "gönderilecek mesaj (yalnız CEVAP'ta)", "gerekce": "tek kısa cümle"}}"""
 
 
-def istem(kullanici: str, ad: str, takipci, gecmis: list[dict], own: set[str]) -> list[dict]:
+def reels_guveni(kullanici: str, takipci) -> tuple[str, float | None]:
+    """İsteme girecek satır ve oran. Ölçüm günde bir kez yapılır (reels.json önbelleği)."""
+    onbellek = json.loads(REELS.read_text()) if REELS.exists() else {}
+    kayit = onbellek.get(kullanici)
+    simdi = datetime.now(timezone.utc)
+    if not kayit or simdi - datetime.fromisoformat(kayit["an"]) > timedelta(hours=24):
+        try:
+            olcum = ig_reels.olc(kullanici)
+        except Exception:  # noqa: BLE001
+            olcum = None
+        kayit = {"an": simdi.isoformat(), "olcum": olcum}
+        onbellek[kullanici] = kayit
+        REELS.write_text(json.dumps(onbellek, ensure_ascii=False))
+    olcum = kayit["olcum"]
+    if not olcum or not takipci:
+        return "bilinmiyor (Reels okunamadı)", None
+    oran = olcum["ortanca"] / takipci
+    return ("%s — son %d Reels izlenme ortancası %d, takipçinin %%%.0f'i"
+            % ("GÜVENLİ" if oran >= GUVEN_ORANI else "ŞÜPHELİ", olcum["adet"], olcum["ortanca"],
+               oran * 100), oran)
+
+
+def istem(kullanici: str, ad: str, takipci, gecmis: list[dict], own: set[str],
+          reels: str = "bilinmiyor") -> list[dict]:
     satirlar = []
     for m in gecmis:
         kim = "L'CARLIÉ" if (m.get("from") or {}).get("id") in own else "MÜŞTERİ"
@@ -185,10 +215,11 @@ def istem(kullanici: str, ad: str, takipci, gecmis: list[dict], own: set[str]) -
         satirlar.append("%s %s: %s" % (m["created_time"][:16].replace("T", " "), kim, metin[:300]))
     sistem = SISTEM.format(urunler=urun_listesi())
     while True:
-        govde = ("Kişi: %s (@%s), Instagram takipçi sayısı: %s\n\nKONUŞMA (eskiden yeniye, saat UTC):\n%s\n\n"
+        govde = ("Kişi: %s (@%s), Instagram takipçi sayısı: %s\nReels güveni: %s\n\n"
+                 "KONUŞMA (eskiden yeniye, saat UTC):\n%s\n\n"
                  "Son MÜŞTERİ mesaj(lar)ına cevap ver."
                  % (ad or kullanici, kullanici, takipci if takipci is not None else "bilinmiyor",
-                    "\n".join(satirlar)))
+                    reels, "\n".join(satirlar)))
         mesajlar = [{"role": "system", "content": sistem}, {"role": "user", "content": govde}]
         # Claude web istem tavanı 7.400 karakter: sığmazsa en ESKİ mesaj düşer, son mesaj kalır.
         if len(providers._web_istem(mesajlar)) <= ISTEM_TAVANI or len(satirlar) <= 1:
@@ -267,12 +298,15 @@ def main() -> int:
             profil = {}
         takipci = profil.get("follower_count")
         kayit["takipci"] = takipci
+        reels, oran = reels_guveni(kullanici, takipci)
+        kayit["reels_oran"] = round(oran, 3) if oran is not None else None
 
         if bugunku_otomatik(kullanici) >= GUNLUK_TAVAN:
             karar = {"karar": "DEVRET", "gerekce": "bugün %d otomatik cevap verildi" % GUNLUK_TAVAN}
         else:
             try:
-                cevap = providers.generate(istem(kullanici, profil.get("name", ""), takipci, gecmis, own),
+                cevap = providers.generate(istem(kullanici, profil.get("name", ""), takipci, gecmis, own,
+                                                 reels),
                                            max_tokens=700, kademe="muhakeme")
                 kayit["saglayici"] = cevap.get("provider")
                 karar = coz(cevap.get("text") or "")
