@@ -31,6 +31,18 @@ from webconsole import isler  # noqa: E402
 class IslerTest(unittest.TestCase):
 
     def setUp(self):
+        # 09.12.2026: is_ekle 01.12'den beri CANLI core.tarayici_isi'ne
+        # chatgpt_image isi yaziyor. Bu test her calistiginda (push oncesi
+        # kanca dahil) gercek kuyruga 4-6 sahte "yeterince uzun bir istem
+        # metni" gorsel isi giriyor, Chrome iscileri 5'er dk bunlarla
+        # ugrasiyor ve panelde "gorsel uretilemedi" diye gorunuyordu.
+        from unittest import mock
+        from jarvis import tarayici
+        sayac = iter(range(1, 10_000))
+        yama = mock.patch.object(tarayici, "enqueue_browser_task",
+                                 side_effect=lambda *a, **k: {"is_id": next(sayac)})
+        self.kuyruga_yaz = yama.start()
+        self.addCleanup(yama.stop)
         self._t = tempfile.TemporaryDirectory()
         self.kuyruk = Path(self._t.name) / "gorsel-kuyruk"
         for a in isler.ASAMALAR + ("cikti",):
@@ -38,6 +50,11 @@ class IslerTest(unittest.TestCase):
 
     def tearDown(self):
         self._t.cleanup()
+
+    def _bekleyen_dosya(self):
+        (self.kuyruk / "bekleyen" / "is-bekleyen.json").write_text(
+            json.dumps({"id": "is-bekleyen", "istem": "yeterince uzun bir istem metni"}),
+            encoding="utf-8")
 
     # -- A. kuyruk hali --------------------------------------------------
     def test_kuyruk_dizini_yoksa_ayri_durum(self):
@@ -52,29 +69,33 @@ class IslerTest(unittest.TestCase):
         self.assertIsNone(d["hatirlatma"])
 
     # -- B. is ekleme ----------------------------------------------------
-    def test_is_eklenir_ve_bekleyende_gorunur(self):
+    # 01.12.2026'dan beri is PC-2 dosya kuyruguna degil ChatGPT tarayici
+    # kuyruguna (core.tarayici_isi, chatgpt_image) girer.
+    def test_is_chatgpt_gorsel_kuyruguna_girer(self):
         kayit = isler.is_ekle(self.kuyruk, "beyaz mermer zemin, dogal isik",
                               negatif="sise, kutu", adet=2, isteyen="ozer")
-        dosya = self.kuyruk / "bekleyen" / (kayit["id"] + ".json")
-        self.assertTrue(dosya.exists())
-        okunan = json.loads(dosya.read_text(encoding="utf-8"))
-        self.assertEqual(okunan["adet"], 2)
-        self.assertEqual(okunan["isteyen"], "ozer")
-        self.assertEqual(isler.durum(self.kuyruk)["durum"], "IS_VAR")
+        self.assertEqual(self.kuyruga_yaz.call_count, 2)
+        self.assertEqual(kayit["is_idler"], [1, 2])
+        anahtarlar = set()
+        for cagri in self.kuyruga_yaz.call_args_list:
+            metin, hedef = cagri.args
+            self.assertEqual(hedef, "chatgpt_image")
+            self.assertIn("beyaz mermer zemin", metin)
+            self.assertIn("Kaçınılacaklar: sise, kutu", metin)
+            self.assertEqual(cagri.kwargs["requested_by"], "panel:ozer")
+            anahtarlar.add(cagri.kwargs["idempotency_key"])
+        self.assertEqual(len(anahtarlar), 2, "her adet ayri is olmali")
 
-    def test_yazma_yarim_dosya_birakmaz(self):
-        """Hakem'in gorecegi TEK sey tamamlanmis .json olmali."""
-        isler.is_ekle(self.kuyruk, "yeterince uzun bir istem metni")
-        kalanlar = list((self.kuyruk / "bekleyen").iterdir())
-        self.assertEqual(len(kalanlar), 1)
-        self.assertEqual(kalanlar[0].suffix, ".json")
-        self.assertFalse(kalanlar[0].name.startswith(".yaziliyor-"))
+    def test_kuyruk_hatasi_sessizce_yutulmaz(self):
+        self.kuyruga_yaz.side_effect = RuntimeError("mevzuat kapisi")
+        with self.assertRaises(isler.IsHatasi):
+            isler.is_ekle(self.kuyruk, "yeterince uzun bir istem metni")
 
     # -- C. dogrulama: sessiz basari YOK ---------------------------------
     def test_kisa_istem_reddedilir(self):
         with self.assertRaises(isler.IsHatasi):
             isler.is_ekle(self.kuyruk, "kisa")
-        self.assertEqual(len(list((self.kuyruk / "bekleyen").iterdir())), 0)
+        self.kuyruga_yaz.assert_not_called()
 
     def test_bos_istem_reddedilir(self):
         with self.assertRaises(isler.IsHatasi):
@@ -95,7 +116,7 @@ class IslerTest(unittest.TestCase):
 
     # -- D. hatirlatma: iddia degil gozlem -------------------------------
     def test_is_varken_bayat_rapor_hatirlatir(self):
-        isler.is_ekle(self.kuyruk, "yeterince uzun bir istem metni")
+        self._bekleyen_dosya()
         d = isler.durum(self.kuyruk, pc2_durum="BAYAT")
         self.assertIsNotNone(d["hatirlatma"])
         self.assertEqual(d["hatirlatma"]["kod"], "PC2_RAPOR_ESKI")
@@ -115,7 +136,7 @@ class IslerTest(unittest.TestCase):
                           "bekleyen is yoksa hatirlatmanin konusu yok")
 
     def test_pc2_tazeyken_hatirlatma_yok(self):
-        isler.is_ekle(self.kuyruk, "yeterince uzun bir istem metni")
+        self._bekleyen_dosya()
         self.assertIsNone(isler.durum(self.kuyruk, pc2_durum="TAZE")["hatirlatma"])
 
     # -- E. bozuk dosya sessizce kaybolmaz -------------------------------
@@ -127,28 +148,8 @@ class IslerTest(unittest.TestCase):
         self.assertEqual(len(bozuklar), 1)
         self.assertEqual(bozuklar[0]["id"], "is-bozuk")
 
-    def test_hakemin_zorunlu_alanlari_yazilir(self):
-        """🔴 Panelden eklenen ilk iş tam bu yüzden hata/ klasörüne düştü.
-
-        Hakem iş dosyasını doğrudan ComfyUI iş akışına yerleştiriyor;
-        eksik alan $null olarak gidiyor ve ComfyUI HTTP 400 dönüyor. Bu
-        test, kuyruğa eksik iş konulamamasını kilitler.
-        """
-        kayit = isler.is_ekle(self.kuyruk, "yeterince uzun bir istem metni")
-        for alan in isler.ZORUNLU_ALANLAR:
-            self.assertIn(alan, kayit, "hakem bu alani okuyor: " + alan)
-        diskten = json.loads(
-            (self.kuyruk / "bekleyen" / (kayit["id"] + ".json")).read_text(encoding="utf-8"))
-        for alan in isler.ZORUNLU_ALANLAR:
-            self.assertIn(alan, diskten, "diske de yazilmali: " + alan)
-        # Degerler calistigi KANITLANMIS isten alindi.
-        self.assertEqual(diskten["genislik"], 1024)
-        self.assertEqual(diskten["yukseklik"], 1024)
-        self.assertEqual(diskten["adim"], 28)
-        self.assertEqual(diskten["cfg"], 8.5)
-
     def test_asama_bilgisi_tasinir(self):
-        isler.is_ekle(self.kuyruk, "yeterince uzun bir istem metni")
+        self._bekleyen_dosya()
         (self.kuyruk / "biten" / "is-eski.json").write_text(
             json.dumps({"id": "is-eski", "istem": "onceki is"}), encoding="utf-8")
         asamalar = {i["id"]: i["asama"] for i in isler.durum(self.kuyruk)["isler"]}
