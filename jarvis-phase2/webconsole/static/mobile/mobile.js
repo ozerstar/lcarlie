@@ -1174,6 +1174,11 @@ async function loadCreative() {
       list.append(heading);
       for (const batch of waiting.slice(0, 8)) list.append(mobileCard(batch.urun_adi || batch.parti, 'Görsel henüz üretilmedi.', 'Hazırlık aşamasında'));
     }
+    if (data.terk_edilen_brief) {
+      const note = document.createElement('p'); note.className = 'help';
+      note.textContent = `${data.terk_edilen_brief} eski reklam taslağı (${data.terk_gun} günden eski) görselsiz kaldı; bunlar üretim sırasında değil, listede gösterilmiyor.`;
+      list.append(note);
+    }
   } catch (_) { empty(list, 'Görseller yüklenemedi. Tekrar deneyin.'); }
 }
 

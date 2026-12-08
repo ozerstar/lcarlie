@@ -791,10 +791,25 @@ def _kreatif_partiler(limit: int = 12) -> dict:
     kok = KREATIF_DIR
     if not kok.is_dir():
         return {"partiler": [], "not": "henüz kreatif partisi yok"}
+    # 09.12.2026 OLCULDU: liste dosya ADINA gore tersten siraliydi; "sunacnea"
+    # alfabede sonda oldugu icin 22-25.09'dan kalma 7 gorselsiz SUNACNEA briefi
+    # hep basta "Gorseli henuz hazirlanmayanlar" diye gorunuyor, 09.11'in gercek
+    # HYDRAVIE partileri 12'lik pencereye hic girmiyordu. Artik en yeni once;
+    # TERK_GUN'den eski ve gorselsiz brief "hazirlaniyor" sayilmaz (hicbir surec
+    # onu uretmeyecek), yalniz adedi bildirilir.
+    import time as _time
+    TERK_GUN = 14
     partiler = []
-    for brief_yolu in sorted(kok.glob("*.json"), reverse=True):
+    terk = 0
+    for brief_yolu in sorted(kok.glob("*.json"), key=lambda y: y.stat().st_mtime, reverse=True):
         if brief_yolu.stem.endswith("-gorseller"):
             continue
+        if (not (kok / f"{brief_yolu.stem}-gorseller").is_dir()
+                and _time.time() - brief_yolu.stat().st_mtime > TERK_GUN * 86400):
+            terk += 1
+            continue
+        if len(partiler) >= limit:
+            continue          # pencere doldu; terk sayimi icin tarama surer
         try:
             b = json.loads(brief_yolu.read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -865,9 +880,8 @@ def _kreatif_partiler(limit: int = 12) -> dict:
                             else "ONAY_BEKLIYOR")),
             "brief_url": f"/kreatif/{parti}.md",
         })
-        if len(partiler) >= limit:
-            break
-    return {"partiler": partiler, "toplam": len(partiler)}
+    return {"partiler": partiler, "toplam": len(partiler), "terk_edilen_brief": terk,
+            "terk_gun": TERK_GUN}
 
 
 
