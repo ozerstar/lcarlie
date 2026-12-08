@@ -26,7 +26,9 @@ import os
 import re
 import secrets
 import string
+import subprocess
 import sys
+import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -174,14 +176,28 @@ class ClaudeSekmesi:
             self.tarayici = self.pw.chromium.connect_over_cdp(ig_reels.CDP, timeout=20000)
         return self.tarayici
 
-    def uret(self, mesajlar: list[dict]) -> str:
+    def uret(self, mesajlar: list[dict], dosyalar: list[str] | None = None) -> str:
         if self.ISCI not in sys.path:
             sys.path.insert(0, self.ISCI)
-        from handlers import claude_chat
+        from handlers import claude_chat, ortak
         if self.sayfa is None or self.sayfa.is_closed():
             self.sayfa = self.baglan().contexts[0].new_page()
-        istem = claude_chat.YENI_SOHBET + providers._web_istem(mesajlar)
-        return claude_chat.calistir(self.sayfa, {"istem": istem}, 240)["metin"]
+        istem = providers._web_istem(mesajlar)
+        if not dosyalar:
+            return claude_chat.calistir(self.sayfa, {"istem": claude_chat.YENI_SOHBET + istem},
+                                        240)["metin"]
+        # Görsel ekli: handler dosya yüklemiyor; aynı adımlar + dosya girişi burada.
+        sayfa = self.sayfa
+        sayfa.goto(claude_chat.ADRES, wait_until="domcontentloaded", timeout=60000)
+        sayfa.wait_for_timeout(1500)
+        ortak.kapiyi_gec(sayfa)
+        kutu = ortak.ilk_bulunan(sayfa, claude_chat.KUTU)
+        sayfa.locator("input[type=file]").first.set_input_files(dosyalar)
+        sayfa.wait_for_timeout(3000 + 2000 * len(dosyalar))
+        onceki = ortak.mesaj_adedi(sayfa, claude_chat.MESAJ)
+        ortak.istemi_yaz(sayfa, kutu, istem)
+        ortak.gonder(sayfa, kutu, claude_chat.GONDER)
+        return ortak.yanit_bekle(sayfa, claude_chat.MESAJ, onceki, 300)
 
     def kapat(self) -> None:
         for kapa in (lambda: self.sayfa and self.sayfa.close(), lambda: self.pw and self.pw.stop()):
@@ -205,11 +221,78 @@ def defter(kayit: dict) -> None:
 
 
 def push(baslik: str, metin: str) -> None:
+    """Sahibe bildirim: WhatsApp şablonu, olmazsa e-posta (Web Push aboneliği yoktu)."""
     try:
-        from jarvis import haberci
-        haberci.push_gonder(baslik, metin, "ig-dm")
+        import sahibe_bildir
+        yol = sahibe_bildir.bildir(baslik, metin)
+        defter({"olay": "BILDIRIM", "yol": yol, "konu": baslik[:80]})
     except Exception as h:  # noqa: BLE001 - bildirim düşerse defter yine tutar
-        defter({"olay": "PUSH_HATA", "hata": str(h)[:120]})
+        defter({"olay": "BILDIRIM_HATA", "hata": str(h)[:160]})
+
+
+# ---------------------------------------------------------------- ekler (görsel/video)
+EK_KOK = Path("/opt/lcarlie/tarayici-cikti/gorme-gecici")   # Chrome (tarayici) okuyabilir
+EK_TAVANI = 3
+
+
+def ek_etiketi(m: dict) -> str:
+    """Metinsiz mesajın ne olduğunu isteme yazar."""
+    parca = []
+    for a in (m.get("attachments") or {}).get("data") or []:
+        parca.append("video" if a.get("video_data") else "görsel" if a.get("image_data") else "dosya")
+    hikaye = m.get("story") or {}
+    if "reply_to" in hikaye:
+        parca.append("hikâyemize yanıt")
+    if "mention" in hikaye:
+        parca.append("hikâyesinde bizi etiketledi")
+    for s in (m.get("shares") or {}).get("data") or []:
+        parca.append("paylaşım: %s" % s.get("link", ""))
+    return ", ".join(parca)
+
+
+def ekleri_indir(gecmis: list[dict], own: set[str], klasor: Path) -> list[str]:
+    """Müşterinin en yeni EK_TAVANI görsel/videosunu indirir; videodan 2 kare alır."""
+    adresler = []
+    for m in reversed(gecmis):
+        if (m.get("from") or {}).get("id") in own:
+            continue
+        for a in (m.get("attachments") or {}).get("data") or []:
+            if a.get("image_data", {}).get("url"):
+                adresler.append(("g", a["image_data"]["url"]))
+            elif a.get("video_data", {}).get("url"):
+                adresler.append(("v", a["video_data"]["url"]))
+        hikaye = m.get("story") or {}
+        for anahtar in ("reply_to", "mention"):
+            if (hikaye.get(anahtar) or {}).get("link"):
+                adresler.append(("?", hikaye[anahtar]["link"]))
+    dosyalar: list[str] = []
+    for sira, (tur, adres) in enumerate(adresler[:EK_TAVANI]):
+        hedef = klasor / ("ek%d" % sira)
+        try:
+            with urllib.request.urlopen(adres, timeout=30) as r:
+                tip = r.headers.get("Content-Type", "")
+                hedef.write_bytes(r.read(25_000_000))
+        except Exception:  # noqa: BLE001
+            continue
+        if tur == "v" or tip.startswith("video"):
+            for k, sn in enumerate((1, 4)):
+                kare = klasor / ("ek%d-kare%d.jpg" % (sira, k))
+                subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-ss", str(sn), "-i", str(hedef),
+                                "-frames:v", "1", "-vf", "scale=720:-2", str(kare)], timeout=60)
+                if kare.exists():
+                    dosyalar.append(str(kare))
+        elif tip.startswith("image"):
+            yol = hedef.with_suffix(".jpg" if "jpeg" in tip else "." + tip.split("/")[-1][:4])
+            hedef.rename(yol)
+            dosyalar.append(str(yol))
+    for d in dosyalar:
+        os.chmod(d, 0o644)
+    return dosyalar[:5]
+
+
+# ---------------------------------------------------------------- olumsuz dil
+OLUMSUZ = re.compile(r"\b(maalesef|ne yazık ki|üzgünüz|mümkün değil|yapamıyoruz|"
+                     r"gönderilmiyor|gönderemiyoruz|veremiyoruz)\b", re.I)
 
 
 def bugunku_otomatik(kullanici: str) -> int:
@@ -255,7 +338,8 @@ UGC / İŞ BİRLİĞİ TEKLİFLERİ (ürün karşılığı video, reklam, tanıt
 - Kod verilmiş kişi kodun çalışmadığını, siparişi ya da kargoyu soruyorsa: DEVRET.
 - Kod, teslim, video detayı, ücret sorusu gibi süren bir iş birliği konuşmasıysa: DEVRET.
 
-DEVRET (cevap yazma, ekibe bırak): sağlık sorunu, yan etki, hamilelik/emzirme, ilaç; şikâyet; sipariş, kargo, iade, ödeme, kod çalışmıyor; adres/telefon/kişisel veri; bayi, toptan, eczane, ajans, tedarikçi, basın; sesli mesaj/görsel içeriğini anlamadan cevap gerekiyorsa; emin olmadığın her şey.
+DEVRET (cevap yazma, ekibe bırak): sağlık sorunu, yan etki, hamilelik/emzirme, ilaç; şikâyet; sipariş, kargo, iade, ödeme, kod çalışmıyor; adres/telefon/kişisel veri; bayi, toptan, eczane, ajans, tedarikçi, basın; sesli mesaj ya da ekte göremediğin içerik; emin olmadığın her şey.
+EKLER: Müşterinin gönderdiği görseller ve videolardan kareler bu mesaja ekli olabilir; önce onlara bak ve içeriğe göre cevap ver. İş birliği videosu/içerik teslimi ise kısa teşekkür et ve ekibin inceleyip döneceğini söyle (CEVAP), gerekçede içeriği bir cümleyle anlat. Hikâyesinde bizi etiketlediyse içtenlikle teşekkür et. Görselde ürün ya da cilt sorunu soruluyorsa sağlık kuralları geçerli (DEVRET).
 SESSIZ: konuşma doğal olarak kapanmışsa ("tamam", "teşekkürler", emoji, beğeni) ve cevap gerekmiyorsa.
 
 ÜRÜNLER (ad (slug)):
@@ -304,8 +388,11 @@ def istem(kullanici: str, ad: str, takipci, gecmis: list[dict], own: set[str],
     for m in gecmis:
         kim = "L'CARLIÉ" if (m.get("from") or {}).get("id") in own else "MÜŞTERİ"
         metin = (m.get("message") or "").strip()
+        etiket = ek_etiketi(m)
+        if etiket:
+            metin = ("[%s; görseller/kareler ekte] " % etiket + metin).strip()
         if not metin:
-            metin = "[metinsiz: görsel/video/sesli mesaj/hikâye yanıtı ya da beğeni]"
+            metin = "[metinsiz: sesli mesaj, beğeni ya da okunamayan içerik]"
         satirlar.append("%s %s: %s" % (m["created_time"][:16].replace("T", " "), kim, metin[:300]))
     sistem = SISTEM.format(urunler=urun_listesi())
     while True:
@@ -343,6 +430,8 @@ def kapilar(metin: str) -> str:
         return "metinde fiyat tutarı var"
     if KOD.search(metin):
         return "metinde kupon kodu var"
+    if OLUMSUZ.search(metin):
+        return "olumsuz dil: " + OLUMSUZ.search(metin).group(0)
     bulgu = compliance.review(metin).blocked
     if bulgu:
         return "mevzuat: " + ", ".join(sorted({f.matched for f in bulgu}))[:120]
@@ -365,7 +454,8 @@ def main() -> int:
 
     veri = graph(sayfa + "/conversations", jeton, {
         "platform": "instagram", "limit": 60,
-        "fields": "updated_time,messages.limit(10){id,message,from,created_time}"})
+        "fields": "updated_time,messages.limit(10){id,message,from,created_time,attachments,"
+                  "story,shares{link}}"})
     adaylar = []
     for k in veri.get("data", []):
         mesajlar = (k.get("messages") or {}).get("data") or []
@@ -399,20 +489,37 @@ def main() -> int:
             karar = {"karar": "DEVRET", "gerekce": "bugün %d otomatik cevap verildi" % GUNLUK_TAVAN}
         else:
             mesajlar = istem(kullanici, profil.get("name", ""), takipci, gecmis, own, reels)
-            try:
-                kayit["saglayici"] = "claude_sekme"
-                karar = coz(sekme.uret(mesajlar))
-            except Exception as h:  # noqa: BLE001 - sekme olmazsa işçi kuyruğu
-                defter({"olay": "SEKME_HATA", "kullanici": kullanici, "hata": str(h)[:160]})
-                sekme.sayfa = None
+            with tempfile.TemporaryDirectory(prefix="igdm-", dir=EK_KOK) as gecici:
+                os.chmod(gecici, 0o755)
+                ekler = ekleri_indir(gecmis, own, Path(gecici))
+                kayit["ek"] = len(ekler) or None
                 try:
-                    cevap = providers.generate(mesajlar, max_tokens=700, kademe="muhakeme")
-                    kayit["saglayici"] = cevap.get("provider")
-                    karar = coz(cevap.get("text") or "")
-                except Exception as h2:  # noqa: BLE001
-                    # Model yoksa mesaj İŞLENMİŞ sayılmaz; sonraki tur dener.
-                    defter(dict(kayit, olay="MODEL_YOK", hata=str(h2)[:160]))
-                    continue
+                    kayit["saglayici"] = "claude_sekme"
+                    karar = coz(sekme.uret(mesajlar, ekler))
+                    if karar["karar"] in ("CEVAP", "KOD") and OLUMSUZ.search(karar["metin"]):
+                        # Bir kez olumlu dille yeniden yazdır; yine olumsuzsa kapı DEVRET eder.
+                        kayit["olumsuz_ilk"] = karar["metin"]
+                        duzelt = mesajlar + [{"role": "assistant", "content": json.dumps(
+                            karar, ensure_ascii=False)}, {"role": "user", "content": (
+                            "Bu cevapta olumsuz ifade var (%s). Aynı kararı ve bilgiyi koruyarak "
+                            "tamamen olumlu dille yeniden yaz; ne yapamadığımızı değil ne "
+                            "sunduğumuzu söyle. Aynı JSON biçimiyle ver."
+                            % OLUMSUZ.search(karar["metin"]).group(0))}]
+                        karar = coz(sekme.uret(duzelt, ekler))
+                except Exception as h:  # noqa: BLE001 - sekme olmazsa işçi kuyruğu
+                    defter({"olay": "SEKME_HATA", "kullanici": kullanici, "hata": str(h)[:160]})
+                    sekme.sayfa = None
+                    if ekler:
+                        defter(dict(kayit, olay="MODEL_YOK", hata="ekli mesaj, sekme yok"))
+                        continue
+                    try:
+                        cevap = providers.generate(mesajlar, max_tokens=700, kademe="muhakeme")
+                        kayit["saglayici"] = cevap.get("provider")
+                        karar = coz(cevap.get("text") or "")
+                    except Exception as h2:  # noqa: BLE001
+                        # Model yoksa mesaj İŞLENMİŞ sayılmaz; sonraki tur dener.
+                        defter(dict(kayit, olay="MODEL_YOK", hata=str(h2)[:160]))
+                        continue
 
         if karar["karar"] in ("CEVAP", "KOD"):
             sebep = kapilar(karar["metin"])
@@ -461,11 +568,59 @@ def main() -> int:
 
         if not kuru:
             islenen[son["id"]] = simdi.isoformat(timespec="seconds")
+            ISLENEN.write_text(json.dumps(islenen))   # her kişiden sonra: yarıda kalırsa tekrar yazmasın
     # Dosya şişmesin: 7 günden eskiyi at.
     sinir = (simdi - timedelta(days=7)).isoformat()
     islenen = {k: v for k, v in islenen.items() if v >= sinir}
     ISLENEN.write_text(json.dumps(islenen))
+    if not kuru:
+        hatirlat(veri, own, jeton, env)
     return 0
+
+
+# ---------------------------------------------------------------- kod hatırlatma
+HATIRLATMA_SAAT = 18      # kod verildikten en az bu kadar sonra, hâlâ kullanılmadıysa
+
+
+def hatirlat(veri: dict, own: set[str], jeton: str, env: dict) -> None:
+    """%70 kodunu alıp kullanmayana BİR kez nazik hatırlatma. Meta 24 saat kuralı: kişinin son
+    mesajı 23 saatten yeni olmalı (İnsan Temsilci etiketi Meta incelemesi ister, yok)."""
+    if not KODLAR.exists():
+        return
+    kodlar = json.loads(KODLAR.read_text())
+    simdi = datetime.now(timezone.utc)
+    son_musteri: dict[str, tuple[str, datetime]] = {}
+    for k in veri.get("data", []):
+        for m in (k.get("messages") or {}).get("data") or []:
+            kisi = m.get("from") or {}
+            if kisi.get("id") not in own:
+                son_musteri.setdefault(kisi.get("username"), (kisi["id"], zaman(m["created_time"])))
+                break
+    for kullanici, k in kodlar.items():
+        if k.get("hatirlatma") or kullanici not in son_musteri:
+            continue
+        kid, son_t = son_musteri[kullanici]
+        if simdi - datetime.fromisoformat(k["an"]) < timedelta(hours=HATIRLATMA_SAAT):
+            continue
+        if simdi - son_t > timedelta(hours=23):
+            continue
+        try:
+            kupon = wix("GET", "stores/v2/coupons/" + k["id"], env).get("coupon", {})
+        except RuntimeError:
+            continue
+        if kupon.get("numberOfUsages") or not kupon.get("specification", {}).get("active"):
+            k["hatirlatma"] = "gerek yok"
+            continue
+        metin = ("Merhaba 🌸 Size özel %%70 indirim kodunuz %s hâlâ sizi bekliyor; istediğiniz "
+                 "üründen en fazla 3 adet için 31 Aralık'a kadar lcarlie.shop'ta kullanabilirsiniz ✨"
+                 % k["kod"])
+        try:
+            graph("me/messages", jeton, govde={"recipient": {"id": kid}, "message": {"text": metin}})
+            k["hatirlatma"] = simdi.isoformat(timespec="seconds")
+            defter({"kullanici": kullanici, "olay": "HATIRLATMA", "kod": k["kod"], "metin": metin})
+        except RuntimeError as h:
+            defter({"kullanici": kullanici, "olay": "HATIRLATMA_HATA", "hata": str(h)[:160]})
+    KODLAR.write_text(json.dumps(kodlar, ensure_ascii=False))
 
 
 if __name__ == "__main__":

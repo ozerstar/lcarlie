@@ -8,6 +8,7 @@ Type=oneshot
 WorkingDirectory=/opt/lcarlie/jarvis-phase2
 # 08.12.2026 sahip: "otomatik gitsin, düşünerek cevap, API kullanma, Chrome üzerinden Claude".
 # Kapatmak için: IG_DM_OTOMATIK=0 (kuru koşu, deftere yazar, göndermez) ya da timer'ı durdur.
+EnvironmentFile=/etc/lcarlie/jarvis-web.env
 Environment=IG_DM_OTOMATIK=1
 Environment=IG_DM_TUR_TAVANI=12
 Environment=IG_DM_BEKLEME_S=30
