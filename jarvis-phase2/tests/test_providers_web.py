@@ -34,7 +34,7 @@ class WebSaglayici(unittest.TestCase):
         with _sahte(ham):
             r = p.generate([{"role": "user", "content": "soru"}], env={}, kademe="hizli")
         self.assertEqual(r["text"], '{"a": 1}')
-        self.assertEqual(r["provider"], "chatgpt_web")
+        self.assertIn(r["provider"], ("chatgpt_web", "claude_web", "gemini_web"))  # 08.12: web sırası paylaştırılıyor
 
     def test_yarim_cevap_kabul_edilmez(self):
         with _sahte("%s\nyarım" % p.WEB_BAS):
