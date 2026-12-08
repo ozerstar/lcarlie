@@ -57,7 +57,7 @@ def build(rows, extras, allocation="esit"):
         raise ExpenseError("Dağıtım anahtarı geçersiz.")
     p = {}
     item = lambda name: p.setdefault(name, {"product": name, "produced": 0.0, "production": 0, "tester": 0, "tester_qty": 0.0,
-                                            "general": 0, "general_by": {}, "special": 0, "sold": 0.0, "sales_net": 0, "sales_gross": 0,
+                                            "general": 0, "general_by": {}, "special": 0, "sold": 0.0, "given": 0.0, "sales_net": 0, "sales_gross": 0,
                                             "first_made": None, "first_sold": None})
     general_items, tester_qty = [], 0.0
     for r in rows:
@@ -75,6 +75,9 @@ def build(rows, extras, allocation="esit"):
         elif r["b"] == "in" and r["t"] == "urun_test":
             general_items.append({"source": "fatura", "month": r["m"], "description": r["n"] or r["f"], "party": r["f"], "net": r["v"],
                                   "gross": r["g"], "kind": general_kind(f"{r['n']} {r['f']}")})
+        elif r["b"] == "out" and r["p"] and r["z"] == "lcarlie" and not r["v"] and r["q"] > 0:
+            # owner, 09.12.2026: bedelsiz (UGC/PR) faturayla çıkan ürün depodan düşer ama satış sayılmaz
+            item(r["p"])["given"] += r["q"]
         elif r["b"] == "out" and r["p"] and r["z"] == "lcarlie":
             x = item(r["p"])
             x["sold"] += r["q"]
@@ -107,14 +110,14 @@ def build(rows, extras, allocation="esit"):
                     "unit_production": round(x["production"] / x["produced"]) if x["produced"] else None,
                     "avg_price": round(price) if price else None, "remaining": remaining,
                     "units_to_breakeven": math.ceil(remaining / price) if remaining and price > 0 else (0 if not remaining else None),
-                    "stock": x["produced"] - x["sold"]})
+                    "stock": x["produced"] - x["sold"] - x["given"]})
     out.sort(key=lambda x: -x["sales_net"])
     keys = ("production", "tester", "general", "special", "total_cost", "sales_net", "sales_gross", "profit", "remaining")
     totals = {k: sum(x[k] for x in out) for k in keys}
     for kind in GENERAL_KINDS:
         totals[f"general_{kind}"] = sum(g["net"] for g in general_items if g["kind"] == kind)
         totals[f"general_{kind}_gross"] = sum(g["gross"] for g in general_items if g["kind"] == kind)
-    totals.update({"produced": sum(x["produced"] for x in out), "sold": sum(x["sold"] for x in out), "tester_qty": tester_qty,
+    totals.update({"produced": sum(x["produced"] for x in out), "sold": sum(x["sold"] for x in out), "given": sum(x["given"] for x in out), "tester_qty": tester_qty,
                    "coverage": round(totals["sales_net"] / totals["total_cost"] * 100, 1) if totals["total_cost"] else None,
                    "products": len(out), "products_with_cost": len(made), "in_profit": sum(1 for x in out if x["profit"] >= 0 and x["total_cost"])})
     return {"products": out, "totals": totals, "general_items": general_items, "allocation": allocation, "allocations": ALLOCATIONS,

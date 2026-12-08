@@ -54,6 +54,16 @@ class BuildTest(unittest.TestCase):
         x = pp.build(rows, [], "esit")["products"][0]
         self.assertEqual((x["remaining"], x["avg_price"], x["units_to_breakeven"]), (600000, 100000, 6))
 
+    def test_free_invoice_leaves_stock_but_is_not_a_sale(self):
+        # sahip, 09.12.2026: bedelsiz (UGC/PR) faturayla çıkan ürün depodan düşer, satış adedine girmez
+        rows = [row("in", "lcarlie_urun", "Vireon", "L'Carlié Vireon", 550000, q=100),
+                row("out", "lcarlie_urun", "Vireon", "L'Carlié Vireon", 300000, q=3),
+                row("out", "lcarlie_urun", "Vireon", "L'Carlié Vireon", 0, q=2)]
+        got = pp.build(rows, [], "esit")
+        x = got["products"][0]
+        self.assertEqual((x["sold"], x["given"], x["stock"], x["avg_price"]), (3, 2, 95, 100000))
+        self.assertEqual((got["totals"]["sold"], got["totals"]["given"]), (3, 2))
+
     def test_allocation_by_quantity(self):
         got = pp.build(ROWS, [], "adet")
         shares = {x["product"]: x["general"] for x in got["products"]}

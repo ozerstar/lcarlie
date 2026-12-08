@@ -103,6 +103,33 @@ class QuantityAndTesterTest(unittest.TestCase):
         self.assertNotEqual(invoice_topics.classify("in", "METAL TESTERE-300MM", "Bauhaus")[0], "reklam")   # "meta"
         self.assertNotEqual(invoice_topics.classify("in", "KOLİ BANDI", "AMBALAJ GROSS PLASTİK")[0], "arac")  # "lastik"
 
+    def test_supplier_rules_from_review(self):
+        import invoice_topics as t
+        # sahip, 09.12.2026: CELLOXY / Gökçek Şifa kapsülleri L'CARLIÉ ile ilgisiz; "LABORATUVAR" adı ÜGR testi değil
+        self.assertEqual(t.classify("in", "CELLOXY SILICA", "APEC ARGE LABORATUVAR HİZMETLERİ")[:2], ("takviye_ilac", "lemos"))
+        self.assertEqual(t.classify("in", "Bamya Kapsül", "GÖKÇEK ŞİFA LABORATUVAR")[:2], ("takviye_ilac", "lemos"))
+        # AKSAN: L'CARLIÉ hediyesi/promosyonu; Akboğa: L'CARLIÉ tanıtımı ("OTOMOTİV" adında olsa da)
+        self.assertEqual(t.classify("in", "Kafa Masaj Aleti", "AKSAN BİLGİ TEKNOLOJİLERİ")[:2], ("promosyon_matbaa", "lcarlie"))
+        self.assertEqual(t.classify("in", "HEDİYELİK EŞYA", "AKBOĞA TASARIM MİMARLIK İNŞAAT OTOMOTİV")[:2], ("promosyon_matbaa", "lcarlie"))
+        # firma adındaki "OTOMOTİV" satılan gıda takviyesini araç gideri yapmaz
+        self.assertEqual(t.classify("out", "GIDA TAKVİYESİ", "AKTEPE TURİZM TAŞIMACILIK OTOMOTİV")[0], "takviye_ilac")
+        self.assertEqual(t.classify("in", "GÖSTERGE TAMIRI", "EGELİM LOJİSTİK NAKLİYAT PETROL TURİZM")[0], "arac")
+
+    def test_owner_answers_on_shared_costs(self):
+        import invoice_topics as t
+        # sahip, 09.12.2026: promosyonlar L'CARLIÉ'nin; patent L'CARLIÉ'nin; Volkan Demirkan ilgisiz
+        self.assertEqual(t.classify("in", "BROŞÜR", "MİM İÇ VE DIŞ MEKAN BASKI")[:2], ("promosyon_matbaa", "lcarlie"))
+        self.assertEqual(t.classify("in", "", "TÜRK PATENT VE MARKA KURUMU")[:2], ("danismanlik", "lcarlie"))
+        self.assertEqual(t.classify("in", "", "VOLKAN DEMİRKAN (faturadaki IBAN sahibi)")[:2], ("diger", "lemos"))
+        self.assertEqual(t.classify("out", "kartvizit baskı", "X")[1], "lemos")  # satış tarafı değişmedi
+
+    def test_product_names_after_brand(self):
+        import invoice_topics as t
+        self.assertEqual(t.classify("out", "L'Carlié Hair Nourisher 8684869609158", "")[2], "Hair Nourisher")
+        self.assertEqual(t.classify("out", "L'Carlié Bright Smile", "")[2], "Bright Smile")
+        self.assertEqual(t.classify("out", "Dermabed Natural Barrier Care Cream", "ESME ECZANESİ")[2], "Dermabed")
+        self.assertEqual(t.classify("out", "Bright smile diş beyazlatma", "")[2], "")  # marka yoksa sıradan kelime
+
     def test_bank_line_is_not_the_seller(self):
         lines = ["SAYIN", "LEMOS MEDİKAL A.Ş.", "T.C. Ziraat Bankası AŞ", "NEVA INOVASYON VE KIMYA ANONIM SIRKETI", "ÇANKAYA/ ANKARA"]
         self.assertEqual(invoice_pdf._seller(lines, lines[:2]), "NEVA INOVASYON VE KIMYA ANONIM SIRKETI")
