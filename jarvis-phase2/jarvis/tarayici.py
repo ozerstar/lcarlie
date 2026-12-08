@@ -282,8 +282,16 @@ def nabiz() -> dict[str, Any]:
     if not satirlar:
         return {"durum": "RAPOR_YOK", "worker": None, "yas_s": None,
                 "sebep": "worker hic nabiz atmamis; hic kurulmamis olabilir"}
-    worker, _, yas = satirlar[0].partition("|")
-    yas_s = float(yas or 0)
+    # 08.12.2026: iki işçi var (pc1-chrome, sunucu-chrome) ve satırlar ada göre
+    # sıralı geliyor. Eskiden İLK satır (pc1-chrome) okunuyordu: PC-1 düşünce
+    # sunucu işçisi çalışırken bile model zinciri "işçi görünmüyor" deyip
+    # köprüyü atlıyordu (07-08.12 arası 24 saat). Kuyruğu kim boşaltıyorsa o
+    # sayılır: EN TAZE nabız.
+    isciler = []
+    for satir in satirlar:
+        ad, _, yas = satir.partition("|")
+        isciler.append((float(yas or 0), ad))
+    yas_s, worker = min(isciler)
     if yas_s > NABIZ_BAYAT_ESIGI_S:
         return {"durum": "BAYAT", "worker": worker, "yas_s": yas_s,
                 "sebep": ("son nabiz %.0f sn once geldi (esik %.0f sn). "
