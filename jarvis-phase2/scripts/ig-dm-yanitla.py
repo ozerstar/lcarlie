@@ -156,6 +156,44 @@ def kod_uret(kullanici: str, env: dict) -> str:
     return kod
 
 
+class ClaudeSekmesi:
+    """Sunucu Chrome'unda DM'e ayrılmış 2. Claude sekmesi (sahip 09.12: "2. sayfayı aç, oradan kullan").
+    İşçi kuyruğu görsel/ChatGPT işleriyle tıkanınca DM beklemesin diye kuyruğa girmez; işçinin
+    claude_chat handler'ı (seçiciler tek yerde) kendi sekmemizde çalıştırılır. Sekme tur sonunda
+    kapanır: işçi yeniden başlarsa son claude.ai sekmesini sahiplenir, bizimkini almasın."""
+
+    ISCI = "/var/lib/lcarlie-tarayici/isci"
+
+    def __init__(self) -> None:
+        self.pw = self.tarayici = self.sayfa = None
+
+    def baglan(self):
+        if self.tarayici is None:
+            from playwright.sync_api import sync_playwright
+            self.pw = sync_playwright().start()
+            self.tarayici = self.pw.chromium.connect_over_cdp(ig_reels.CDP, timeout=20000)
+        return self.tarayici
+
+    def uret(self, mesajlar: list[dict]) -> str:
+        if self.ISCI not in sys.path:
+            sys.path.insert(0, self.ISCI)
+        from handlers import claude_chat
+        if self.sayfa is None or self.sayfa.is_closed():
+            self.sayfa = self.baglan().contexts[0].new_page()
+        istem = claude_chat.YENI_SOHBET + providers._web_istem(mesajlar)
+        return claude_chat.calistir(self.sayfa, {"istem": istem}, 240)["metin"]
+
+    def kapat(self) -> None:
+        for kapa in (lambda: self.sayfa and self.sayfa.close(), lambda: self.pw and self.pw.stop()):
+            try:
+                kapa()
+            except Exception:  # noqa: BLE001
+                pass
+
+
+sekme = ClaudeSekmesi()
+
+
 def zaman(s: str) -> datetime:
     return datetime.strptime(s, "%Y-%m-%dT%H:%M:%S%z")
 
@@ -237,7 +275,7 @@ def reels_guveni(kullanici: str, takipci) -> tuple[str, float | None]:
     simdi = datetime.now(timezone.utc)
     if not kayit or simdi - datetime.fromisoformat(kayit["an"]) > timedelta(hours=24):
         try:
-            olcum = ig_reels.olc(kullanici)
+            olcum = ig_reels.olc(kullanici, tarayici=sekme.baglan())
         except Exception:  # noqa: BLE001
             olcum = None
         kayit = {"an": simdi.isoformat(), "olcum": olcum}
@@ -360,16 +398,21 @@ def main() -> int:
         if bugunku_otomatik(kullanici) >= GUNLUK_TAVAN:
             karar = {"karar": "DEVRET", "gerekce": "bugün %d otomatik cevap verildi" % GUNLUK_TAVAN}
         else:
+            mesajlar = istem(kullanici, profil.get("name", ""), takipci, gecmis, own, reels)
             try:
-                cevap = providers.generate(istem(kullanici, profil.get("name", ""), takipci, gecmis, own,
-                                                 reels),
-                                           max_tokens=700, kademe="muhakeme")
-                kayit["saglayici"] = cevap.get("provider")
-                karar = coz(cevap.get("text") or "")
-            except Exception as h:  # noqa: BLE001
-                # Model yoksa (işçi kapalı, kuyruk dolu) mesaj İŞLENMİŞ sayılmaz; sonraki tur dener.
-                defter(dict(kayit, olay="MODEL_YOK", hata=str(h)[:160]))
-                continue
+                kayit["saglayici"] = "claude_sekme"
+                karar = coz(sekme.uret(mesajlar))
+            except Exception as h:  # noqa: BLE001 - sekme olmazsa işçi kuyruğu
+                defter({"olay": "SEKME_HATA", "kullanici": kullanici, "hata": str(h)[:160]})
+                sekme.sayfa = None
+                try:
+                    cevap = providers.generate(mesajlar, max_tokens=700, kademe="muhakeme")
+                    kayit["saglayici"] = cevap.get("provider")
+                    karar = coz(cevap.get("text") or "")
+                except Exception as h2:  # noqa: BLE001
+                    # Model yoksa mesaj İŞLENMİŞ sayılmaz; sonraki tur dener.
+                    defter(dict(kayit, olay="MODEL_YOK", hata=str(h2)[:160]))
+                    continue
 
         if karar["karar"] in ("CEVAP", "KOD"):
             sebep = kapilar(karar["metin"])
@@ -426,4 +469,7 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    finally:
+        sekme.kapat()

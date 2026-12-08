@@ -28,47 +28,48 @@ def sayi(metin: str) -> int | None:
     return int(govde.replace(".", "").replace(",", ""))
 
 
-def olc(kullanici: str, adet: int = 12, etkilesim_adet: int = 4) -> dict | None:
-    """{'adet', 'izlenmeler', 'ortanca', 'etkilesim_orani'} ya da okunamazsa None."""
-    from playwright.sync_api import sync_playwright
-
-    with sync_playwright() as p:
-        tarayici = p.chromium.connect_over_cdp(CDP, timeout=20000)
-        sayfa = tarayici.contexts[0].new_page()
+def olc(kullanici: str, adet: int = 12, etkilesim_adet: int = 4, tarayici=None) -> dict | None:
+    """{'adet', 'izlenmeler', 'ortanca', 'etkilesim_orani'} ya da okunamazsa None.
+    tarayici verilirse o CDP bağlantısı kullanılır (aynı iş parçacığında ikinci Playwright açılamaz)."""
+    if tarayici is None:
+        from playwright.sync_api import sync_playwright
+        with sync_playwright() as p:
+            return olc(kullanici, adet, etkilesim_adet, p.chromium.connect_over_cdp(CDP, timeout=20000))
+    sayfa = tarayici.contexts[0].new_page()
+    try:
+        sayfa.goto("https://www.instagram.com/%s/reels/" % kullanici,
+                   wait_until="domcontentloaded", timeout=45000)
         try:
-            sayfa.goto("https://www.instagram.com/%s/reels/" % kullanici,
-                       wait_until="domcontentloaded", timeout=45000)
+            sayfa.wait_for_selector("a[href*='/reel/']", timeout=15000)
+        except Exception:  # noqa: BLE001
+            return None
+        kutular = sayfa.eval_on_selector_all(
+            "a[href*='/reel/']", "els => els.map(e => [e.getAttribute('href'), e.innerText])")
+        reelsler = []
+        for href, metin in kutular[:adet]:
+            # Kutucukta izlenme tek sayı olarak durur; beğeni/yorum hover'da çıkar.
+            degerler = [sayi(s) for s in metin.split("\n") if s.strip()]
+            degerler = [d for d in degerler if d is not None]
+            if degerler:
+                reelsler.append((href, degerler[0]))
+        # Etkileşim: en yeni Reels atlanır (izlenmesi henüz oturmamış olabilir).
+        oranlar = []
+        for href, izlenme in reelsler[1:1 + etkilesim_adet]:
+            if izlenme < 100:
+                continue
             try:
-                sayfa.wait_for_selector("a[href*='/reel/']", timeout=15000)
+                sayfa.goto("https://www.instagram.com" + href, wait_until="domcontentloaded",
+                           timeout=45000)
+                aciklama = sayfa.get_attribute("meta[property='og:description']", "content",
+                                               timeout=10000) or ""
             except Exception:  # noqa: BLE001
-                return None
-            kutular = sayfa.eval_on_selector_all(
-                "a[href*='/reel/']", "els => els.map(e => [e.getAttribute('href'), e.innerText])")
-            reelsler = []
-            for href, metin in kutular[:adet]:
-                # Kutucukta izlenme tek sayı olarak durur; beğeni/yorum hover'da çıkar.
-                degerler = [sayi(s) for s in metin.split("\n") if s.strip()]
-                degerler = [d for d in degerler if d is not None]
-                if degerler:
-                    reelsler.append((href, degerler[0]))
-            # Etkileşim: en yeni Reels atlanır (izlenmesi henüz oturmamış olabilir).
-            oranlar = []
-            for href, izlenme in reelsler[1:1 + etkilesim_adet]:
-                if izlenme < 100:
-                    continue
-                try:
-                    sayfa.goto("https://www.instagram.com" + href, wait_until="domcontentloaded",
-                               timeout=45000)
-                    aciklama = sayfa.get_attribute("meta[property='og:description']", "content",
-                                                   timeout=10000) or ""
-                except Exception:  # noqa: BLE001
-                    continue
-                m = ETKILESIM.search(aciklama)
-                if m:
-                    begeni, yorum = sayi(m.group(1)) or 0, sayi(m.group(2)) or 0
-                    oranlar.append((begeni + yorum) / izlenme)
-        finally:
-            sayfa.close()
+                continue
+            m = ETKILESIM.search(aciklama)
+            if m:
+                begeni, yorum = sayi(m.group(1)) or 0, sayi(m.group(2)) or 0
+                oranlar.append((begeni + yorum) / izlenme)
+    finally:
+        sayfa.close()
     if not reelsler:
         return None
     izlenmeler = [i for _, i in reelsler]
