@@ -4409,20 +4409,24 @@ async function loadGorselOnay() {
   const { ok, body } = await api('/api/gorsel-onay');
   if (!ok) { document.getElementById('goKart').innerHTML = `<p class="fm-empty">${escapeHtml((body && body.error) || 'Görsel onayları okunamadı.')}</p>`; return; }
   goState.kuyruk = body.kuyruk || []; goState.ozet = body.ozet; goState.secenekler = body.neden_secenekleri || [];
-  goState.bekleyen = body.bekleyen || 0;
+  goState.bekleyen = body.bekleyen || 0; goState.ekip = body.ekip_kararlari || [];
   goCiz();
 }
 function goCiz() {
   const o = goState.ozet || {}, kalan = goState.bekleyen;
-  document.getElementById('goOzet').innerHTML = `<span><strong>${kalan}</strong> bekleyen</span><span><strong>${o.begendi || 0}</strong> beğenildi</span><span><strong>${o.begenmedi || 0}</strong> beğenilmedi</span>`;
+  // 09.12.2026: onayı sahip değil Jarvis kreatif ekibi verir; burada yalnız izlenir.
+  document.getElementById('goOzet').innerHTML = `<span><strong>${kalan}</strong> ekip incelemesinde</span><span><strong>${o.begendi || 0}</strong> onaylandı</span><span><strong>${o.begenmedi || 0}</strong> reddedildi</span>`;
   const g = goState.kuyruk[0], yuva = document.getElementById('goKart');
-  document.getElementById('goEvet').disabled = document.getElementById('goHayir').disabled = !g;
-  yuva.innerHTML = g ? `<article class="go-kart" id="goAktif" tabindex="0" aria-label="${tsAttr(g.baslik)}">
+  yuva.innerHTML = g ? `<article class="go-kart" tabindex="0" aria-label="${tsAttr(g.baslik)}">
       <img src="${tsAttr(g.url)}" alt="${tsAttr(g.baslik)}" draggable="false">
-      <span class="go-etiket go-etiket-evet" aria-hidden="true">BEĞENDİM</span><span class="go-etiket go-etiket-hayir" aria-hidden="true">BEĞENMEDİM</span>
-      <div class="go-kart-alt"><strong>${escapeHtml(g.baslik)}</strong><small class="go-meta">${escapeHtml([g.isteyen, g.tarih, g.is_no ? 'iş #' + g.is_no : ''].filter(Boolean).join(' · '))}</small>${g.aciklama ? `<details><summary>İstenen</summary><p>${escapeHtml(g.aciklama)}</p></details>` : ''}<a href="${tsAttr(g.url)}" target="_blank" rel="noopener">Tam boy aç</a></div>
-    </article>` : '<p class="fm-empty go-bitti">Onay bekleyen görsel yok. Yeni görsel üretildiğinde burada belirir.</p>';
-  if (g) goSuruklemeBagla(document.getElementById('goAktif'));
+      <div class="go-kart-alt"><span class="go-sirada">Sıradaki · ekip inceliyor</span><strong>${escapeHtml(g.baslik)}</strong><small class="go-meta">${escapeHtml([g.isteyen, g.tarih, g.is_no ? 'iş #' + g.is_no : ''].filter(Boolean).join(' · '))}</small>${g.aciklama ? `<details><summary>İstenen</summary><p>${escapeHtml(g.aciklama)}</p></details>` : ''}<a href="${tsAttr(g.url)}" target="_blank" rel="noopener">Tam boy aç</a></div>
+    </article>` : '<p class="fm-empty go-bitti">İnceleme bekleyen görsel yok. Yeni görsel üretildiğinde ekip burada inceler.</p>';
+  const ekip = goState.ekip || [];
+  document.getElementById('goEkip').innerHTML = ekip.length ? ekip.map(k => `<article class="go-ekip-kart">
+      <a href="${tsAttr(k.url)}" target="_blank" rel="noopener"><img src="${tsAttr(k.url)}" alt="${tsAttr(k.baslik)}" loading="lazy"></a>
+      <div><span class="go-ekip-karar ${k.karar === 'BEGENDI' ? 'is-onay' : 'is-ret'}">${k.karar === 'BEGENDI' ? 'Onaylandı' : 'Reddedildi'}</span>
+      <strong>${escapeHtml(k.baslik)}</strong><small class="go-meta">${escapeHtml(k.zaman)}</small><p>${escapeHtml(k.yorum)}</p></div>
+    </article>`).join('') : '<p class="fm-empty">Ekip henüz bir görsel incelemedi.</p>';
   const ogr = document.getElementById('goOgrenilen'), nedenler = o.nedenler || [], yorumlar = o.yorumlar || [];
   ogr.innerHTML = !nedenler.length && !yorumlar.length ? '<p class="fm-empty">Henüz beğenilmeyen görsel yok. Sola kaydırdığın görsellerin nedenleri burada birikir.</p>'
     : `<p class="fm-sub">Yeni görsel istemlerine “bunları tekrarlama” diye eklenen nedenler:</p><ol class="go-nedenler">${nedenler.map(n => `<li><span>${escapeHtml(n.metin)}</span><b>${n.adet} kez</b></li>`).join('')}</ol>`
@@ -4482,6 +4486,7 @@ document.addEventListener('submit', e => { if (e.target.id === 'goNeden') { e.pr
 document.addEventListener('keydown', e => {
   const gorunum = document.getElementById('viewGorselOnay');
   if (!gorunum || gorunum.hidden || !document.getElementById('goNeden').hidden || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '')) return;
+  if (document.querySelector('.go-dugmeler')?.hidden) return;   // ekip onaylıyor; sahip kaydırmaz
   if (e.key === 'ArrowRight') { e.preventDefault(); goKarar('BEGENDI'); }
   if (e.key === 'ArrowLeft') { e.preventDefault(); goNedenAc(); }
 });

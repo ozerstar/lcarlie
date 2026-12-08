@@ -5258,3 +5258,15 @@ html[data-lcarlie-theme] .pz-k-pazarama { --pz: #2f5f7d; }
   .ry-pf-izgara .ry-pf-kart h4 { font-size: 14px; }
   .ry-onizleme .ry-buyuk { width: auto; max-height: 62vh; }
 }
+
+/* 09.12.2026: görsel onayı Jarvis kreatif ekibinde; ekran ekip kararlarını gösterir. */
+.go-sirada { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted, #6b6b6b); }
+.go-ekip-baslik { margin: 22px 0 10px; font-size: 15px; }
+.go-ekip { display: grid; gap: 10px; }
+.go-ekip-kart { display: grid; grid-template-columns: 88px 1fr; gap: 12px; padding: 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface, #fffdf8); }
+.go-ekip-kart img { width: 88px; height: 88px; object-fit: cover; border-radius: 10px; display: block; }
+.go-ekip-kart div { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 13px; }
+.go-ekip-kart p { margin: 0; color: var(--muted, #6b6b6b); font-size: 12px; overflow-wrap: anywhere; }
+.go-ekip-karar { align-self: flex-start; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+.go-ekip-karar.is-onay { background: #e3efe6; color: #2f6b45; }
+.go-ekip-karar.is-ret { background: #f6e3df; color: #9a3d2f; }

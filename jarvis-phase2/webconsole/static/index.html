@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#f5f2ec">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
-  <link rel="stylesheet" href="/app.css?v=17">
+  <link rel="stylesheet" href="/app.css?v=18">
   <link rel="stylesheet" href="/experience.css?v=2">
   <link rel="stylesheet" href="/leadership.css?v=4">
   <link rel="stylesheet" href="/desktop-editorial.css?v=7">
@@ -1194,12 +1194,13 @@
         <section class="panel" aria-label="GÖRSEL ONAYLARI">
           <div class="panel-head"><h2 class="panel-title">GÖRSEL ONAYLARI</h2></div>
           <div class="panel-body sect-body">
-            <p class="fm-sub">Sağa kaydır: beğendim. Sola kaydır: beğenmedim, nedenini seç. Jarvis nedenleri hatırlar
-              ve yeni görselleri üretirken bunlardan kaçınır. Klavyede ← → tuşları da çalışır.</p>
+            <p class="fm-sub">Üretilen görselleri Jarvis'in kreatif ekibi onaylar: Grafik Tasarım, Kreatif Direktör,
+              Marka Stratejisti ve Mevzuat ayrı ayrı inceler, son kararı Kreatif Direktör verir. Ekibin ret nedenleri
+              yeni görsel istemlerine eklenir. Senin onayın gerekmez; burada ekibin kararlarını görürsün.</p>
             <div id="goOzet" class="go-ozet" aria-live="polite"></div>
             <div class="go-sahne">
               <div id="goKart" class="go-kart-yuva"><p class="fm-empty">Yükleniyor…</p></div>
-              <div class="go-dugmeler">
+              <div class="go-dugmeler" hidden>
                 <button type="button" id="goHayir" class="go-hayir" aria-label="Beğenmedim">✕ Beğenmedim</button>
                 <button type="button" id="goEvet" class="go-evet" aria-label="Beğendim">♥ Beğendim</button>
               </div>
@@ -1211,6 +1212,8 @@
               </form>
               <p id="goDurum" class="go-durum" role="status"></p>
             </div>
+            <h3 class="go-ekip-baslik">Ekibin son kararları</h3>
+            <div id="goEkip" class="go-ekip" aria-live="polite"></div>
             <details class="go-ogrenilen" open><summary>Jarvis'in öğrendikleri</summary><div id="goOgrenilen"></div></details>
           </div>
         </section>
@@ -1507,7 +1510,7 @@
 
 <script src="/vendor/leaflet/leaflet.js"></script>
   <script src="/display-text.js?v=6"></script>
-<script src="/app.js?v=39"></script>
+<script src="/app.js?v=40"></script>
   <script src="/desktop-editorial.js?v=5"></script>
   <script src="/interior.js?v=3"></script>
   <script src="/workspace-refresh.js?v=2"></script>

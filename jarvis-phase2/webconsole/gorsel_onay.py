@@ -26,6 +26,22 @@ IZ_DOSYA = Path(os.environ.get("GORSEL_ONAY_IZ", "/opt/lcarlie/jarvis-phase2/sta
 # aynı görselin PNG ve JPG kopyası ≤20 bit, farklı kompozisyonlar 60+ bit farklı.
 BENZERLIK_ESIGI = 20
 GORSEL = (".png", ".jpg", ".jpeg", ".webp")
+# 09.12.2026 sahip: "temiz bir sayfayla yeniden başlansın." Bu andan önce üretilen
+# görseller onaya SORULMAZ (dosyalar yerinde kalır: onaylı Instagram gönderileri
+# onları kullanıyor). Dosyada tek satır ISO zaman; yoksa sınır yok.
+BASLANGIC_DOSYA = Path(os.environ.get("GORSEL_ONAY_BASLANGIC",
+                                      "/opt/lcarlie/jarvis-phase2/state/gorsel-onay-baslangic.txt"))
+# 09.12.2026 sahip: "onay benim değil; Jarvis kreatif ve ajans ekibindeki yetkili
+# personellerin onaylaması gerekiyor." Kararı scripts/gorsel-ekip-onay.py verir.
+EKIP_KARAR_VEREN = "Jarvis kreatif ekibi%"
+
+
+def _baslangic() -> float:
+    from datetime import datetime
+    try:
+        return datetime.fromisoformat(BASLANGIC_DOSYA.read_text(encoding="utf-8").strip()).timestamp()
+    except (OSError, ValueError):
+        return 0.0
 
 
 class OnayHatasi(ValueError):
@@ -103,7 +119,9 @@ def _adaylar(tarayici_dir: Path, kreatif_dir: Path) -> dict[str, dict]:
                     "kaynak": "ig", "_yol": dosya, "url": f"/gonderi-gorsel/{quote(dosya.name)}",
                     "baslik": f"Instagram gönderisi · {urun.replace('-', ' ').upper()}",
                     "isteyen": "Instagram planı", "tarih": _tarih(None, dosya), "aciklama": ""})
-    sirali = sorted(adaylar.items(), key=lambda kv: kv[1][0], reverse=True)
+    sinir = _baslangic()
+    sirali = sorted(((k, v) for k, v in adaylar.items() if v[0] >= sinir),
+                    key=lambda kv: kv[1][0], reverse=True)
     return {anahtar: dict(bilgi, anahtar=anahtar) for anahtar, (_t, bilgi) in sirali}
 
 
@@ -170,9 +188,15 @@ def durum(owner: str, tarayici_dir: Path, kreatif_dir: Path) -> dict:
             FROM core.gorsel_onay WHERE karar = 'BEGENMEDI' AND length(btrim(yorum)) >= 3 AND yorum NOT LIKE 'kopya:%'
             ORDER BY karar_zamani DESC LIMIT 8""")
         yorumlar = [dict(r) for r in cur.fetchall()]
+        cur.execute("""SELECT anahtar, baslik, karar, yorum,
+                to_char(karar_zamani AT TIME ZONE 'Europe/Istanbul', 'DD.MM.YYYY HH24:MI') AS zaman
+            FROM core.gorsel_onay WHERE karar_veren LIKE %s AND yorum NOT LIKE 'kopya:%%'
+            ORDER BY karar_zamani DESC LIMIT 20""", (EKIP_KARAR_VEREN,))
+        ekip = [dict(r, url="/" + quote(r["anahtar"])) for r in cur.fetchall()]
     # Bir kopyasına karar verilmiş görsel bir daha sorulmaz.
     kuyruk = [_disa(adaylar[g[0]], g) for g in gruplar if not verilen.intersection(g)]
     return {"kuyruk": kuyruk[:80], "bekleyen": len(kuyruk), "neden_secenekleri": list(NEDENLER),
+            "ekip_kararlari": ekip, "onaylayan": "ekip",
             "ozet": {"begendi": sayilar.get("BEGENDI", 0), "begenmedi": sayilar.get("BEGENMEDI", 0),
                      "nedenler": nedenler, "yorumlar": yorumlar}}
 
