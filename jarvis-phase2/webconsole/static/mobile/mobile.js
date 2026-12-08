@@ -177,7 +177,10 @@ function pushSupported() {
   return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 }
 
-function pushMessage(message) { $('push-status').textContent = message; }
+function pushMessage(message) {
+  $('push-status').textContent = message;
+  $('home-push-status').textContent = message;
+}
 
 async function refreshPushStatus() {
   if (!pushSupported()) { pushMessage('Bu tarayıcı telefon bildirimlerini desteklemiyor.'); return; }
@@ -189,6 +192,7 @@ async function refreshPushStatus() {
       method: 'POST', body: JSON.stringify(subscription.toJSON()),
     });
     $('push-enable').hidden = active;
+    $('home-push').hidden = active;
     $('push-test').hidden = !active;
     $('push-disable').hidden = !active;
     pushMessage(active ? 'Bildirimler bu telefonda açık.' : 'Bildirimler bu telefonda kapalı.');
@@ -200,7 +204,7 @@ function pushKeyBytes(value) {
   return Uint8Array.from(atob(padded), (character) => character.charCodeAt(0));
 }
 
-$('push-enable').addEventListener('click', async () => {
+async function enablePush() {
   if (!pushSupported()) { pushMessage('Bu tarayıcı bildirimleri desteklemiyor.'); return; }
   if (/iPhone|iPad|iPod/.test(navigator.userAgent) &&
       !navigator.standalone && !window.matchMedia('(display-mode: standalone)').matches) {
@@ -221,7 +225,10 @@ $('push-enable').addEventListener('click', async () => {
     await refreshPushStatus();
     pushMessage('Bildirimler açıldı. Test düğmesiyle deneyebilirsin.');
   } catch (_) { pushMessage('Bildirimler açılamadı. Ana ekran uygulaması ve telefon iznini kontrol et.'); }
-});
+}
+$('push-enable').addEventListener('click', enablePush);
+// 09.12.2026: düğme Diğer > Ayarlar'ın dibinde kalıyordu; sahip ana ekrandan açıp bulamadı.
+$('home-push-enable').addEventListener('click', enablePush);
 
 $('push-test').addEventListener('click', async () => {
   try {

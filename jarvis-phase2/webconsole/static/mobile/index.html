@@ -22,7 +22,7 @@
   <link rel="stylesheet" href="/mobile/chat-overlay.css?v=1">
   <script defer src="/display-text.js?v=6"></script>
   <script defer src="/mobile/voice-rtc.js?v=3"></script>
-  <script defer src="/mobile/mobile.js?v=33"></script>
+  <script defer src="/mobile/mobile.js?v=34"></script>
 <link rel="stylesheet" href="/lcarlie-theme.css?v=2">
 <link rel="stylesheet" href="/mobile/tasarim-2026.css?v=1">
 <script defer src="/lcarlie-identity.js?v=2"></script>
@@ -56,6 +56,11 @@
         <button type="button" data-tab="more"><span class="tab-icon" aria-hidden="true">⋯</span>Diğer</button>
       </nav>
       <section id="home-panel" class="tab-panel">
+        <div id="home-push" class="mobile-form card" hidden>
+          <p><strong>Telefon bildirimleri kapalı.</strong> Onaylar, köprü uyarıları ve biten işler için aç.</p>
+          <button id="home-push-enable" class="primary" type="button">Bildirimleri aç</button>
+          <p id="home-push-status" class="help" role="status"></p>
+        </div>
         <div class="desk-greeting">
           <div><p id="today-date" class="desk-date">Bugün</p><h1>Merhaba.</h1><p>Önce önemli olanı halledelim.</p></div>
           <button type="button" class="desk-orb" id="home-voice" aria-label="Sesli asistana geç"><span aria-hidden="true">✦</span><small>Dokun ve konuş</small></button>
