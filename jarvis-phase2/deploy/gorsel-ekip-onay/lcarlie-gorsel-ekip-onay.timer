@@ -1,0 +1,10 @@
+[Unit]
+Description=LCARLIE gorsel ekip onayi - 20 dakikada bir
+
+[Timer]
+OnBootSec=10min
+OnUnitActiveSec=20min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

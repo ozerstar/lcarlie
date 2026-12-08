@@ -1,0 +1,11 @@
+[Unit]
+Description=LCARLIE gorsel ekip onayi (Grafik Tasarim, Kreatif Direktor, Marka, Mevzuat -> core.gorsel_onay, duzeltme dongusu)
+After=docker.service network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/lcarlie/jarvis-phase2
+Environment=JARVIS_MEMORY_TRANSPORT=local-docker
+ExecStart=/opt/lcarlie/jarvis-phase2/venv/bin/python /opt/lcarlie/jarvis-phase2/scripts/gorsel-ekip-onay.py
+TimeoutStartSec=45min

@@ -1,0 +1,9 @@
+[Unit]
+Description=LCARLIE Instagram otomatik yayin - 10 dakikada bir kontrol
+
+[Timer]
+OnCalendar=*:0/10
+Persistent=false
+
+[Install]
+WantedBy=timers.target
