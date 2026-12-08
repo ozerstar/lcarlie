@@ -23,6 +23,16 @@ from datetime import datetime  # noqa: E402
 from zoneinfo import ZoneInfo  # noqa: E402
 
 
+# 09.12.2026: yeni abone olan telefona 385 eski tarayıcı hatası + 89 eski
+# WhatsApp hatası her dakika yeniden gitti (yüzlerce bildirim). Sebep: bu iki
+# bildirimde yeni abone için "taban" yoktu (onaylarda vardı) ve "görüldü"
+# kaydı ancak döngü bitince yazılıyordu; servis 60 sn'de öldürülünce hiç
+# yazılmıyordu. Artık: yeni abone mevcut olayları görmüş sayılır, her
+# gönderimden sonra kayıt yazılır, bir turda kategori başına en çok
+# TUR_TAVANI bildirim gider.
+TUR_TAVANI = 5
+
+
 def send(subscription: dict, title: str, body: str, tag: str) -> bool:
     try:
         webpush(
@@ -84,8 +94,9 @@ def notify_new_approvals() -> None:
             seen[identifier] = list(current)
             continue
         delivered = set(seen[identifier])
+        gonderilen = 0
         for action_id, proposal in current.items():
-            if action_id in delivered:
+            if action_id in delivered or gonderilen >= TUR_TAVANI:
                 continue
             reason = str((proposal.get("payload") or {}).get("reason") or "Yeni bir öneri var.")
             external = proposal.get("action_type") in {
@@ -94,6 +105,9 @@ def notify_new_approvals() -> None:
             title = "🔴 Jarvis · Dış işlem onayı" if external else "Jarvis · Onay bekliyor"
             if send(subscription, title, f"#{action_id} · {reason}", f"approval-{action_id}"):
                 delivered.add(action_id)
+                gonderilen += 1
+                seen[identifier] = list(delivered & set(current))
+                save_seen(seen)
         seen[identifier] = list(delivered & set(current))
     save_seen(seen)
 
@@ -114,19 +128,26 @@ def notify_whatsapp_failures(log: Path | None = None) -> None:
                 latest[event["wamid"]] = event
     seen_path = push_store.STATE_DIR / "whatsapp-delivery-seen.json"
     seen = json.loads(seen_path.read_text(encoding="utf-8")) if seen_path.exists() else {}
+    failed = {hashlib.sha256(wamid.encode()).hexdigest()[:16]: event
+              for wamid, event in latest.items() if event.get("durum") == "failed"}
     for identifier, subscription in subscriptions.items():
+        if identifier not in seen:
+            seen[identifier] = list(failed)
+            save_seen(seen, seen_path)
+            continue
         delivered = set(seen.get(identifier) or [])
-        for wamid, event in latest.items():
-            if event.get("durum") != "failed":
-                continue
-            marker = hashlib.sha256(wamid.encode()).hexdigest()[:16]
-            if marker in delivered:
+        gonderilen = 0
+        for marker, event in failed.items():
+            if marker in delivered or gonderilen >= TUR_TAVANI:
                 continue
             code = str(event.get("hata_kodu") or "bilinmiyor")[:20]
             if send(subscription, "🔴 Jarvis · WhatsApp teslimatı başarısız",
                     f"Mesaj teslim edilemedi. Meta hata kodu: {code}. Jarvis kayıtlarını inceleyin.",
                     f"whatsapp-failed-{marker}"):
                 delivered.add(marker)
+                gonderilen += 1
+                seen[identifier] = list(delivered)
+                save_seen(seen, seen_path)
         seen[identifier] = list(delivered)
     save_seen(seen, seen_path)
 
@@ -148,10 +169,20 @@ def notify_browser_failures(folder: Path | None = None) -> None:
     seen_path = push_store.STATE_DIR / "tarayici-bildirim-seen.json"
     seen = json.loads(seen_path.read_text(encoding="utf-8")) if seen_path.exists() else {}
     for identifier, subscription in subscriptions.items():
+        if identifier not in seen:
+            seen[identifier] = list(events)
+            save_seen(seen, seen_path)
+            continue
         delivered = set(seen.get(identifier) or [])
+        gonderilen = 0
         for slug, event in events.items():
-            if slug not in delivered and send(subscription, event["baslik"], event["govde"], f"browser-{slug}"):
+            if slug in delivered or gonderilen >= TUR_TAVANI:
+                continue
+            if send(subscription, event["baslik"], event["govde"], f"browser-{slug}"):
                 delivered.add(slug)
+                gonderilen += 1
+                seen[identifier] = list(delivered & set(events))
+                save_seen(seen, seen_path)
         seen[identifier] = list(delivered & set(events))
     save_seen(seen, seen_path)
 

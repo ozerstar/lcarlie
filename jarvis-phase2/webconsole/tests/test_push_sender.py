@@ -39,13 +39,41 @@ class PushSenderTests(unittest.TestCase):
         push_store.save(subscription, owner="alice")
         log = push_store.STATE_DIR / "meta_webhook" / "teslimat.jsonl"
         log.parent.mkdir(parents=True, exist_ok=True)
-        log.write_text(json.dumps({"wamid": "wamid.test", "durum": "failed",
-                                   "hata_kodu": "131026"}) + "\n", encoding="utf-8")
+        log.write_text(json.dumps({"wamid": "wamid.eski", "durum": "failed",
+                                   "hata_kodu": "999"}) + "\n", encoding="utf-8")
         with patch.object(push_send, "send", return_value=True) as sender:
+            push_send.notify_whatsapp_failures(log)          # yeni abone: eskiler taban
+            sender.assert_not_called()
+            with log.open("a", encoding="utf-8") as handle:
+                handle.write(json.dumps({"wamid": "wamid.test", "durum": "failed",
+                                         "hata_kodu": "131026"}) + "\n")
             push_send.notify_whatsapp_failures(log)
             push_send.notify_whatsapp_failures(log)
         sender.assert_called_once()
         self.assertIn("131026", sender.call_args.args[2])
+
+    def test_browser_failures_baseline_and_per_run_cap(self):
+        import json
+        push_store.save({"endpoint": "https://web.push.apple.com/example",
+                         "keys": {"p256dh": "a" * 87, "auth": "b" * 22}}, owner="alice")
+        folder = push_store.STATE_DIR / "tarayici"
+        folder.mkdir()
+
+        def olay(slug):
+            (folder / f"tarayici-{slug}.json").write_text(json.dumps(
+                {"slug": slug, "bildirim": {"baslik": "b", "govde": slug}}), encoding="utf-8")
+        for i in range(300):                                   # 09.12: 385 eski olay her dakika gitti
+            olay(f"eski-{i}")
+        with patch.object(push_send, "send", return_value=True) as sender:
+            push_send.notify_browser_failures(folder)
+            sender.assert_not_called()
+            for i in range(8):
+                olay(f"yeni-{i}")
+            push_send.notify_browser_failures(folder)
+            self.assertEqual(sender.call_count, push_send.TUR_TAVANI)
+            push_send.notify_browser_failures(folder)
+            push_send.notify_browser_failures(folder)
+        self.assertEqual(sender.call_count, 8)
 
     def test_existing_approvals_are_baseline_and_new_ones_send_once(self):
         push_store.save({"endpoint": "https://web.push.apple.com/example",
