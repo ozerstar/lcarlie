@@ -3,7 +3,7 @@ Description=LCARLIE Instagram DM otomatik cevap - 2 dakikada bir
 
 [Timer]
 OnBootSec=3min
-OnUnitInactiveSec=2min
+OnUnitInactiveSec=30s
 AccuracySec=15s
 Persistent=false
 

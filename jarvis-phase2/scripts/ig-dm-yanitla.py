@@ -24,6 +24,8 @@ from __future__ import annotations
 import json
 import os
 import re
+import secrets
+import string
 import sys
 import urllib.error
 import urllib.parse
@@ -77,6 +79,9 @@ TAKIPCI_SINIRI = 20000
 GUVEN_ORANI = 0.25          # son Reels izlenme ortancası / takipçi; altı = takipçi şüpheli
 ETKILESIM_ORANI = 0.01      # (beğeni+yorum)/izlenme; altı = izlenme satın alınmış (sahip 09.12)
 REELS = DURUM / "reels.json"
+KODLAR = DURUM / "kodlar.json"      # kişi -> verilen %70 kodu (kişi başı tek kod)
+KOD_BITIS = os.environ.get("IG_DM_KOD_BITIS", "2026-12-31T23:59:00+03:00")
+KOD_YER = "{KOD}"
 ISTEM_TAVANI = 7200
 PENCERE = timedelta(hours=23, minutes=30)
 
@@ -111,6 +116,44 @@ def graph(yol: str, jeton: str, params: dict | None = None, govde: dict | None =
         except Exception:  # noqa: BLE001
             hata = {}
         raise RuntimeError("Graph %s: %s" % (h.code, str(hata.get("message", ""))[:160])) from None
+
+
+def wix(yontem: str, yol: str, env: dict, govde: dict | None = None) -> dict:
+    istek = urllib.request.Request(
+        "https://www.wixapis.com/" + yol, method=yontem,
+        data=json.dumps(govde).encode() if govde is not None else None,
+        headers={"Authorization": env["WIX_API_KEY"], "wix-site-id": env["WIX_SITE_ID"],
+                 "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(istek, timeout=30) as r:
+            return json.load(r)
+    except urllib.error.HTTPError as h:
+        raise RuntimeError("Wix %s: %s" % (h.code, h.read()[:160].decode("utf-8", "replace"))) from None
+
+
+def kod_uret(kullanici: str, env: dict) -> str:
+    """Kişiye tek kullanımlık %70 UGC kuponu (ekibin elle açtığı UGC70… kuponlarıyla aynı yapı).
+    Kişi başı bir kod: daha önce verildiyse aynısı döner. Göndermeden önce Wix'ten geri okunur."""
+    kodlar = json.loads(KODLAR.read_text()) if KODLAR.exists() else {}
+    if kullanici in kodlar:
+        return kodlar[kullanici]["kod"]
+    kod = "UGC70" + "".join(secrets.choice(string.ascii_uppercase + string.digits) for _ in range(8))
+    spec = {"name": "UGC %70 paket - tek kullanım", "code": kod, "percentOffRate": 70,
+            "type": "PercentOff", "usageLimit": 1, "limitedToOneItem": False,
+            "appliesToSubscriptions": False, "active": True, "scope": {"namespace": "stores"},
+            # Stores v2 zamanı milisaniye ister.
+            "startTime": str(int(datetime.now(timezone.utc).timestamp() * 1000)),
+            "expirationTime": str(int(datetime.fromisoformat(KOD_BITIS).timestamp() * 1000))}
+    kid = wix("POST", "stores/v2/coupons", env, {"specification": spec}).get("id")
+    if not kid:
+        raise RuntimeError("Wix kupon kimliği dönmedi")
+    # Kupon tuzağı: müşteriye yazmadan önce kuponun gerçekten aktif ve %70 olduğu okunur.
+    geri = wix("GET", "stores/v2/coupons/" + kid, env).get("coupon", {}).get("specification", {})
+    if geri.get("code") != kod or not geri.get("active") or geri.get("percentOffRate") != 70:
+        raise RuntimeError("kupon doğrulanamadı")
+    kodlar[kullanici] = {"kod": kod, "id": kid, "an": datetime.now(timezone.utc).isoformat()}
+    KODLAR.write_text(json.dumps(kodlar, ensure_ascii=False))
+    return kod
 
 
 def zaman(s: str) -> datetime:
@@ -170,7 +213,8 @@ UGC / İŞ BİRLİĞİ TEKLİFLERİ (ürün karşılığı video, reklam, tanıt
 - Takipçi 20.000 ve ÜSTÜ ve Reels güveni GÜVENLİ ise: DEVRET (gerekçede oranı yaz; karar sahibin).
 - Takipçi 20.000 ve ÜSTÜ ama Reels güveni ŞÜPHELİ ise: 20.000 altı gibi davran (kota dolu + 1 Ocak + %70 paket); takipçi ya da oran konusundan hiç bahsetme.
 - Takipçi ya da Reels güveni bilinmiyorsa ve takipçi 20.000 üstü olabilirse: DEVRET.
-- Daha önce bu teklifi almış ve %70 paketi istiyor / "evet" diyorsa: DEVRET (kodu ekip üretir).
+- Konuşmada L'CARLIÉ daha önce %70 UGC paketini teklif etmiş ve kişi şimdi açıkça kabul ediyor, istiyor ya da detay/kod istiyorsa: karar "KOD". Metinde kodun yerine aynen {{KOD}} yaz (kodu sistem üretir). Metin şunları kendi cümlelerinle içersin: size özel %70 indirim kodu {{KOD}}, istediği üründen en fazla 3 adet, tek siparişte geçerli, 31 Aralık'a kadar geçerli, lcarlie.shop'ta sepette kodu girmesi yeterli olur. "Tamam/teşekkürler" gibi yalnız nezaket kapanışı kabul DEĞİLDİR (SESSIZ). Teklif hiç yapılmamışsa ya da takipçi 20.000 üstü ve Reels güveni GÜVENLİ ise KOD verme.
+- Kod verilmiş kişi kodun çalışmadığını, siparişi ya da kargoyu soruyorsa: DEVRET.
 - Kod, teslim, video detayı, ücret sorusu gibi süren bir iş birliği konuşmasıysa: DEVRET.
 
 DEVRET (cevap yazma, ekibe bırak): sağlık sorunu, yan etki, hamilelik/emzirme, ilaç; şikâyet; sipariş, kargo, iade, ödeme, kod çalışmıyor; adres/telefon/kişisel veri; bayi, toptan, eczane, ajans, tedarikçi, basın; sesli mesaj/görsel içeriğini anlamadan cevap gerekiyorsa; emin olmadığın her şey.
@@ -180,7 +224,7 @@ SESSIZ: konuşma doğal olarak kapanmışsa ("tamam", "teşekkürler", emoji, be
 {urunler}
 
 ÇIKTI: Yalnız şu JSON, başka bir şey yazma:
-{{"karar": "CEVAP" | "DEVRET" | "SESSIZ", "metin": "gönderilecek mesaj (yalnız CEVAP'ta)", "gerekce": "tek kısa cümle"}}"""
+{{"karar": "CEVAP" | "KOD" | "DEVRET" | "SESSIZ", "metin": "gönderilecek mesaj (CEVAP ve KOD'da)", "gerekce": "tek kısa cümle"}}"""
 
 
 def reels_guveni(kullanici: str, takipci) -> tuple[str, float | None]:
@@ -246,7 +290,7 @@ def coz(metin: str) -> dict:
         return {"karar": "DEVRET", "gerekce": "model cevabı JSON değil"}
     d["karar"] = str(d.get("karar") or "").upper().strip()
     d["metin"] = str(d.get("metin") or "").strip()
-    if d["karar"] not in ("CEVAP", "DEVRET", "SESSIZ"):
+    if d["karar"] not in ("CEVAP", "KOD", "DEVRET", "SESSIZ"):
         return {"karar": "DEVRET", "gerekce": "tanınmayan karar %r" % d["karar"]}
     return d
 
@@ -327,10 +371,27 @@ def main() -> int:
                 defter(dict(kayit, olay="MODEL_YOK", hata=str(h)[:160]))
                 continue
 
-        if karar["karar"] == "CEVAP":
+        if karar["karar"] in ("CEVAP", "KOD"):
             sebep = kapilar(karar["metin"])
+            if not sebep and karar["karar"] == "KOD" and karar["metin"].count(KOD_YER) != 1:
+                sebep = "KOD metninde {KOD} yer tutucusu tek değil"
             if sebep:
                 karar = {"karar": "DEVRET", "gerekce": "kapı: " + sebep, "taslak": karar["metin"]}
+
+        if karar["karar"] == "KOD":
+            kayit["kod_karari"] = True
+            if kuru:
+                karar["metin"] = karar["metin"].replace(KOD_YER, "UGC70KURUKOSU")
+            else:
+                try:
+                    kod = kod_uret(kullanici, env)
+                    karar["metin"] = karar["metin"].replace(KOD_YER, kod)
+                    kayit["kod"] = kod
+                except RuntimeError as h:
+                    karar = {"karar": "DEVRET", "gerekce": "kod üretilemedi: %s" % h,
+                             "taslak": karar["metin"]}
+            if karar["karar"] == "KOD":
+                karar["karar"] = "CEVAP"
 
         kayit.update(karar=karar["karar"], gerekce=karar.get("gerekce", "")[:200])
         if karar["karar"] == "CEVAP":
