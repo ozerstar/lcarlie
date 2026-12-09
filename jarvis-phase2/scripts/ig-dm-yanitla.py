@@ -85,7 +85,7 @@ KODLAR = DURUM / "kodlar.json"      # kişi -> verilen %70 kodu (kişi başı te
 KOD_BITIS = os.environ.get("IG_DM_KOD_BITIS", "2026-12-31T23:59:00+03:00")
 KOD_YER = "{KOD}"
 ISTEM_TAVANI = 7200
-PENCERE = timedelta(hours=23, minutes=30)
+PENCERE = timedelta(hours=23, minutes=50)
 
 TUTAR = re.compile(r"\d[\d.,]*\s*(tl|₺|lira)|₺\s*\d", re.I)
 KOD = re.compile(r"\bUGC[A-Z0-9]{5,}\b")
@@ -456,8 +456,14 @@ def main() -> int:
         "platform": "instagram", "limit": 60,
         "fields": "updated_time,messages.limit(10){id,message,from,created_time,attachments,"
                   "story,shares{link}}"})
+    konusmalar = list(veri.get("data", []))
+    # Yoğun günde 60 konuşma yetmiyor (09.12: @laraozdmrr_ listeden düştü); pencere dolana dek sayfala.
+    while (veri.get("paging") or {}).get("next") and konusmalar             and simdi - zaman(konusmalar[-1]["updated_time"]) < PENCERE:
+        with urllib.request.urlopen(veri["paging"]["next"], timeout=30) as r:
+            veri = json.load(r)
+        konusmalar += veri.get("data", [])
     adaylar = []
-    for k in veri.get("data", []):
+    for k in konusmalar:
         mesajlar = (k.get("messages") or {}).get("data") or []
         if not mesajlar:
             continue
