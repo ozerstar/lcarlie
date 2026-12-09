@@ -51,19 +51,13 @@ def calistir(page, is_: dict, zaman_asimi_s: float | None = None) -> dict:
     istem = is_["istem"]
     if not istem.startswith(YENI_SOHBET):
         return _uret(page, is_, float(zaman_asimi_s or ZAMAN_ASIMI_S), uzun=False)
-    # 25.11.2026: blog yazısı/çevirisi Gemini yerine burada üretilir. Görsel
-    # işlerinin sürdürdüğü sohbet kirlenmesin diye ayrı sekmede YENİ sohbet
-    # açılır ve iş bitince sekme kapatılır.
-    yeni = page.context.new_page()
-    try:
-        yeni.goto(proje_adresi(), wait_until="domcontentloaded", timeout=60000)
-        return _uret(yeni, dict(is_, istem=istem[len(YENI_SOHBET):].strip()),
-                     float(zaman_asimi_s or UZUN_ZAMAN_ASIMI_S), uzun=True)
-    finally:
-        try:
-            yeni.close()
-        except Exception:  # noqa: BLE001
-            pass
+    # 25.11.2026: blog yazısı/çevirisi Gemini yerine burada üretilir; her iş
+    # YENİ sohbette başlar ki önceki işin bağlamı karışmasın.
+    # 09.12.2026 sahip: "sürekli yeni pencere açmana gerek yok, aynı sayfada
+    # yapabilirsin." Yeni sekme açılmaz; aynı sekme projenin yeni sohbetine gider.
+    page.goto(proje_adresi(), wait_until="domcontentloaded", timeout=60000)
+    return _uret(page, dict(is_, istem=istem[len(YENI_SOHBET):].strip()),
+                 float(zaman_asimi_s or UZUN_ZAMAN_ASIMI_S), uzun=True)
 
 
 def _uret(page, is_: dict, tavan: float, uzun: bool) -> dict:
@@ -107,6 +101,13 @@ def _uret(page, is_: dict, tavan: float, uzun: bool) -> dict:
         adet = ortak.mesaj_adedi(page, MESAJ)
         metin = _son_asistan_metin(page)
         yeni_yanit = metin and (adet > onceki or metin != onceki_metin)
+        # 08.12.2026 OLCULDU: model zinciri cevabi "JARVIS_CEVAP_SONU" satiriyla
+        # biter. Isaret gelmis ve uretim durmussa cevap kesin bitmistir; metnin
+        # 10 sn durulmasini beklemek tek kelimelik cevabi da 10 sn geciktiriyordu.
+        if uzun and yeni_yanit and "JARVIS_CEVAP_SONU" in metin and not _uretiyor_mu(page):
+            kod = _son_kod_blogu(page)
+            if kod.rstrip().endswith("JARVIS_CEVAP_SONU"):
+                return {"metin": kod, "dosyalar": []}
         if yeni_yanit and metin == son_metin and time.monotonic() - son_degisim >= (10 if uzun else 3):
             # Uzun işte düşünme/arama sırasında metin 10 sn'den uzun durabilir:
             # durdur düğmesi görünürken yanıt bitmiş sayılmaz.

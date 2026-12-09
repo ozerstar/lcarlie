@@ -121,14 +121,36 @@ def _indir(page, adres: str) -> bytes | None:
         return None
 
 
+# 09.12.2026 OLCULDU: gorsel isleri sohbet isleriyle AYNI sekmede AYNI
+# sohbeti suruyordu ("Urun Gorseli Olusturma"). Sohbet model-zinciri
+# sorulariyla dolunca ChatGPT gorsel cizmek yerine istem hakkinda yaziyla
+# "onerdigim yapi..." cevabi verdi; handler 300 sn gelmeyecek gorseli bekledi
+# (is 1184/1186/1200). Artik:
+#   - her gorsel isi AYRI SEKMEDE YENI SOHBETTE calisir, is bitince kapanir;
+#   - istemin basinda acik "simdi gorsel olustur, yaziyla cevap verme" talimati;
+#   - yanit yaziyla bitip gorsel gelmezse BIR kez durtulur, yine gelmezse
+#     5 dk beklenmeden o yazi hata olarak doner (sebep panelde gorunur).
+GORSEL_TALIMATI = (
+    "Asagidaki tarife gore SIMDI bir gorsel olustur (gorsel uretme aracini kullan). "
+    "Yaziyla aciklama, oneri, analiz ya da soru verme; yalniz gorseli uret.\n\n")
+DURTME = "Yaziyla cevap verme. Yukaridaki tarife gore simdi gorseli olustur."
+METIN_SABRI_S = 25.0           # yazi bitti + uretim yok + gorsel yok -> bu kadar sabir
+URETIYOR = re.compile(r"(creating image|generating image|g[oö]rsel olu[sş]turuluyor|"
+                      r"resim olu[sş]turuluyor|image created|olu[sş]turuluyor)", re.I)
+
+
 def calistir(page, is_: dict, zaman_asimi_s: float | None = None) -> dict:
+    # 09.12.2026 sahip: yeni pencere/sekme açılmaz; aynı sekme yeni sohbete gider
+    # (her görsel yine temiz sohbette başlar, önceki işin bağlamı karışmaz).
+    page.goto(ADRES, wait_until="domcontentloaded", timeout=60000)
+    return _uret(page, is_, float(zaman_asimi_s or ZAMAN_ASIMI_S))
+
+
+def _uret(page, is_: dict, tavan: float) -> dict:
     import time
-    tavan = float(zaman_asimi_s or ZAMAN_ASIMI_S)
+    from handlers.chatgpt_chat import _son_asistan_metin, _uretiyor_mu
     bitis = time.time() + tavan
 
-    # Aynı tarayıcı sekmesini ve sohbeti sürdür; yalnız yanlış/boş sayfadaysa yönlen.
-    if "chatgpt.com" not in (page.url or ""):
-        page.goto(ADRES, wait_until="domcontentloaded", timeout=60000)
     page.wait_for_timeout(1200)
     ortak.kapiyi_gec(page)
 
@@ -144,14 +166,16 @@ def calistir(page, is_: dict, zaman_asimi_s: float | None = None) -> dict:
         if dosya_girdileri.count() == 0:
             raise HandlerHatasi("ChatGPT ek dosya alani bulunamadi")
         dosya_girdileri.last.set_input_files(girdi_dosyalari)
-        page.wait_for_timeout(2500)
+        page.wait_for_timeout(2500 + 1500 * len(girdi_dosyalari))
 
-    ortak.istemi_yaz(page, kutu, is_["istem"])
+    ortak.istemi_yaz(page, kutu, GORSEL_TALIMATI + is_["istem"])
     ortak.gonder(page, kutu, GONDER)
 
     # Gorsel uretimi metinden cok daha uzun surer; mesaj sayisi artsa bile
     # gorsel henuz gelmemis olabilir. Bu yuzden METNI degil GORSELI bekleriz.
     yeni: list[str] = []
+    durtuldu = False
+    son_metin, son_degisim = "", time.time()
     while time.time() < bitis:
         sebep = ortak.insan_gerekli_mi(page)
         if sebep:
@@ -163,19 +187,27 @@ def calistir(page, is_: dict, zaman_asimi_s: float | None = None) -> dict:
             page.wait_for_timeout(2500)
             yeni = [a for a in _gorsel_adresleri(page) if a not in onceki_gorsel]
             break
+        metin = _son_asistan_metin(page) if ortak.mesaj_adedi(page, MESAJ) > onceki else ""
+        if metin != son_metin:
+            son_metin, son_degisim = metin, time.time()
+        yalniz_yazi = (metin and not _uretiyor_mu(page) and not URETIYOR.search(metin[-300:])
+                       and time.time() - son_degisim >= METIN_SABRI_S)
+        if yalniz_yazi:
+            if durtuldu:
+                raise HandlerHatasi("gorsel uretilmedi; ChatGPT yaziyla cevap verdi: "
+                                    + metin[:300])
+            durtuldu = True
+            onceki = ortak.mesaj_adedi(page, MESAJ)
+            ortak.istemi_yaz(page, kutu, DURTME)
+            ortak.gonder(page, kutu, GONDER)
+            son_metin, son_degisim = "", time.time()
         page.wait_for_timeout(1500)
 
     if not yeni:
         # 🔴 Metin geldi ama gorsel gelmediyse bu BASARI DEGILDIR.
-        #    ChatGPT "uretemiyorum" ya da "politikaya aykiri" diye metin
-        #    donmus olabilir; o metin hataya yazilir ki sebep gorunsun.
-        try:
-            aciklama = ortak.yanit_bekle(page, MESAJ, onceki, 10.0, durulma_s=1.0)
-        except (ZamanAsimi, HandlerHatasi):
-            aciklama = ""
         raise HandlerHatasi(
             "gorsel uretilmedi (%.0f sn beklendi)%s"
-            % (tavan, (" — arayuzun yanitı: " + aciklama[:300]) if aciklama else ""))
+            % (tavan, (" — arayuzun yaniti: " + son_metin[:300]) if son_metin else ""))
 
     dosyalar: list[tuple[str, bytes]] = []
     for sira, adres in enumerate(yeni[:4], start=1):
@@ -189,11 +221,9 @@ def calistir(page, is_: dict, zaman_asimi_s: float | None = None) -> dict:
             "gorsel DOM'da goruldu (%d adet) ama indirilemedi ya da "
             "%d bayttan kucuk geldi" % (len(yeni), EN_AZ_GORSEL_BAYT))
 
-    # Yanindaki metin varsa alinir, ama yokluğu hata DEGILDIR.
+    # Yanindaki metin varsa alinir, ama yoklugu hata DEGILDIR.
     try:
         metin = ortak.yanit_bekle(page, MESAJ, onceki, 15.0, durulma_s=1.0)
     except (ZamanAsimi, HandlerHatasi):
         metin = ""
     return {"metin": metin, "dosyalar": dosyalar}
-
-

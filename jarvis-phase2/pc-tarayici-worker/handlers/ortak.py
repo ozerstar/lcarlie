@@ -138,16 +138,59 @@ def istemi_yaz(page, kutu, istem: str) -> None:
     page.wait_for_timeout(300)
 
 
-def gonder(page, kutu, gonder_seciciler: tuple[str, ...]) -> None:
-    """Gonder dugmesine basar; yoksa Ctrl+Enter ile gonderir."""
+def _kutu_dolu(kutu) -> bool:
+    """Kutuda hala yazi var mi? Kutu yeniden cizildiyse (okunamiyorsa) bos sayilir."""
     try:
-        dugme = ilk_bulunan(page, gonder_seciciler, zaman_asimi_ms=6000)
-        dugme.click()
-        return
+        metin = kutu.inner_text(timeout=2000)
+    except Exception:                                  # noqa: BLE001
+        try:
+            metin = kutu.input_value(timeout=2000)
+        except Exception:                              # noqa: BLE001
+            return False
+    return bool((metin or "").strip())
+
+
+def gonder(page, kutu, gonder_seciciler: tuple[str, ...],
+           dogrula_s: float = 90.0) -> None:
+    """Gonder dugmesine basar; yoksa Enter ile gonderir. Sonra GITTIGINI dogrular.
+
+    🔴 09.12.2026 OLCULDU: ekli gorsel hala yuklenirken basilan gonder bosa
+       gitti; istem kutuda bekledi, isci gelmeyecek cevabi 25 dk bekledi
+       (is 1195, 1213; iki isci birden kilitlendi, gorsel kuyrugu durdu).
+       Artik kutu bosalana dek (yukleme bitince) dugmeye yeniden basilir;
+       dogrula_s icinde gitmezse is hemen hata verir.
+    """
+    try:
+        ilk_bulunan(page, gonder_seciciler, zaman_asimi_ms=6000).click()
     except HandlerHatasi:
+        # Dugme bulunamadiysa klavye: Enter bu arayuzlerde de gonderir.
+        kutu.press("Enter")
+    bitis = time.time() + dogrula_s
+    while time.time() < bitis:
+        page.wait_for_timeout(1500)
+        if not _kutu_dolu(kutu):
+            return
+        # Yalniz GORUNUR gonder dugmesine yeniden basilir; Enter tekrar
+        # basilmaz (cevap uretilirken cift mesaj riski).
+        for secici in gonder_seciciler:
+            try:
+                dugme = page.locator(secici).first
+                if dugme.count() and dugme.is_visible() and dugme.is_enabled():
+                    dugme.click(timeout=3000)
+                    break
+            except Exception:                          # noqa: BLE001
+                continue
+    # Isci hata aninda ANA sekmenin ekranini alir; is ayri sekmede calistiysa
+    # o ekran yaniltir. Gonderilemeyen sekmenin kendisi burada saklanir.
+    try:
+        from pathlib import Path
+        hedef = Path(__file__).resolve().parent.parent / "ekran"
+        hedef.mkdir(exist_ok=True)
+        page.screenshot(path=str(hedef / ("gonderilemedi-%s.png" % time.strftime("%Y%m%dT%H%M%S"))))
+    except Exception:                                  # noqa: BLE001
         pass
-    # Dugme bulunamadiysa klavye: Enter bu iki arayuzde de gonderir.
-    kutu.press("Enter")
+    raise HandlerHatasi("istem gonderilemedi: %.0f sn sonra hala kutuda (ek yuklemesi "
+                        "bitmedi ya da gonder dugmesi pasif)" % dogrula_s)
 
 
 # --------------------------------------------------------------------------
