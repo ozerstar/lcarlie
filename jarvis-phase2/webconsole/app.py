@@ -2050,6 +2050,18 @@ class Handler(BaseHTTPRequestHandler):
                 self._send_json(503, {"error": "push unavailable"})
             return
 
+        if path == "/api/push/gecmis":
+            # 09.12.2026 sahip: "eski bildirimleri görebileceğim bir buton".
+            # Bildirimler sahibin telefonuna gider; geçmişi yalnız yönetici görür.
+            if not session.admin:
+                self._send_json(200, {"bildirimler": []})
+                return
+            try:
+                self._send_json(200, {"bildirimler": push_store.history(200)})
+            except OSError:
+                self._send_json(503, {"error": "bildirim geçmişi okunamadı"})
+            return
+
         if path == "/api/status":
             self._send_json(200, self._build_status())
             return

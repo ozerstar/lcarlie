@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import re
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -17,6 +18,7 @@ SUBSCRIPTIONS_FILE = STATE_DIR / "push-subscriptions.json"
 PUBLIC_KEY_FILE = STATE_DIR / "push-vapid-public.txt"
 PRIVATE_KEY_FILE = STATE_DIR / "push-vapid-private.pem"
 SEEN_FILE = STATE_DIR / "push-seen.json"
+HISTORY_KEEP = 500  # push-gecmis.jsonl; yolu çağrı anında STATE_DIR'den (testler değiştirir)
 LOCK_FILE = STATE_DIR / "push-subscriptions.lock"
 KEY_PATTERN = re.compile(r"^[A-Za-z0-9_-]{8,256}$")
 
@@ -120,3 +122,54 @@ def get(identifier: str) -> dict | None:
 
 def all_subscriptions() -> dict:
     return _read()
+
+
+def record(title: str, body: str, tag: str, delivered: bool = True) -> None:
+    """Gönderilen bildirimi panelde (🔔) geri okunabilsin diye kaydeder.
+
+    09.12.2026 sahip: "bildirim geldi okuyamadım". Telefona giden metin 150
+    karakterde kesilir; burada tam metin tutulur. Birden çok aboneye giden aynı
+    bildirim tek satır yazılır. Kayıt hatası bildirimi asla durdurmaz.
+    """
+    try:
+        STATE_DIR.mkdir(parents=True, exist_ok=True)
+        dosya, kilit = STATE_DIR / "push-gecmis.jsonl", STATE_DIR / "push-gecmis.lock"
+        with kilit.open("a+") as lock:
+            os.chmod(kilit, 0o660)
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            satirlar = dosya.read_text(encoding="utf-8").splitlines() if dosya.exists() else []
+            simdi = time.time()
+            for satir in satirlar[-20:]:
+                try:
+                    eski = json.loads(satir)
+                except ValueError:
+                    continue
+                if (eski.get("tag") == tag and eski.get("title") == title
+                        and eski.get("body") == body and simdi - eski.get("ts", 0) < 600):
+                    return
+            kaynak = Path(sys.argv[0]).stem if sys.argv and sys.argv[0] else ""
+            satirlar.append(json.dumps({"ts": simdi, "title": str(title)[:200],
+                                        "body": str(body)[:4000], "tag": str(tag)[:120],
+                                        "source": kaynak[:60], "delivered": bool(delivered)},
+                                       ensure_ascii=False))
+            descriptor, temporary_path = tempfile.mkstemp(prefix=".push-gecmis-", dir=STATE_DIR)
+            with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+                handle.write("\n".join(satirlar[-HISTORY_KEEP:]) + "\n")
+            os.chmod(temporary_path, 0o660)
+            os.replace(temporary_path, dosya)
+    except Exception:  # noqa: BLE001 - kayıt hatası bildirim gönderimini durduramaz
+        pass
+
+
+def history(limit: int = 200) -> list[dict]:
+    """En yeni önce; okunamayan satır atlanır."""
+    dosya = STATE_DIR / "push-gecmis.jsonl"
+    if not dosya.exists():
+        return []
+    kayitlar = []
+    for satir in dosya.read_text(encoding="utf-8").splitlines()[-limit:]:
+        try:
+            kayitlar.append(json.loads(satir))
+        except ValueError:
+            continue
+    return kayitlar[::-1]

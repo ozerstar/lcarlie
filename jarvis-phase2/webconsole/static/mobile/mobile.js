@@ -71,8 +71,12 @@ function showLogin() {
   $('login').hidden = false; $('app').hidden = true; $('logout').hidden = true; status('Giriş gerekli');
 }
 function showApp() {
-  $('login').hidden = true; $('app').hidden = false; $('logout').hidden = false;
+  $('login').hidden = true; $('app').hidden = false; $('logout').hidden = false; $('bildirim-ac').hidden = false;
   status('Bağlı'); refreshMobile(); refreshPushStatus();
+  if (new URLSearchParams(location.search).has('bildirim')) {
+    history.replaceState(null, '', '/mobile/index.html');
+    openNotifications();
+  }
   const tab = new URLSearchParams(location.search).get('tab');
   if (['approvals', 'creative', 'jobs', 'chat'].includes(tab)) document.querySelector(`[data-tab="${tab}"]`).click();
   if (tab === 'chat' && new URLSearchParams(location.search).get('mode') === 'personal')
@@ -1048,6 +1052,39 @@ $('chat-form').addEventListener('submit', (event) => {
 
 document.querySelectorAll('[data-action]').forEach((button) => button.addEventListener('click', () => openAction(button.dataset.action)));
 $('action-cancel').addEventListener('click', () => $('action-dialog').close());
+
+// 09.12.2026 sahip: "bildirim geldi okuyamadım". Telefona giden her bildirim
+// tam metniyle burada okunur; bildirime dokunmak da bu listeyi açar.
+async function openNotifications() {
+  const list = $('bildirim-liste');
+  list.replaceChildren(Object.assign(document.createElement('p'), { className: 'help', textContent: 'Yükleniyor…' }));
+  if (!$('bildirim-dialog').open) $('bildirim-dialog').showModal();
+  let items = [];
+  try {
+    const response = await request('/api/push/gecmis');
+    if (!response.ok) throw new Error('okunamadı');
+    items = (await response.json()).bildirimler || [];
+  } catch (_) {
+    list.replaceChildren(Object.assign(document.createElement('p'), { className: 'help', textContent: 'Bildirimler okunamadı.' }));
+    return;
+  }
+  if (!items.length) {
+    list.replaceChildren(Object.assign(document.createElement('p'), { className: 'help',
+      textContent: 'Henüz kayıtlı bildirim yok. 09.12.2026 akşamından itibaren gelen her bildirim burada listelenir.' }));
+    return;
+  }
+  list.replaceChildren(...items.map((item) => {
+    const card = Object.assign(document.createElement('article'), { className: 'bl-oge' });
+    const head = Object.assign(document.createElement('div'), { className: 'bl-ust' });
+    head.append(Object.assign(document.createElement('strong'), { textContent: item.title || 'Bildirim' }),
+      Object.assign(document.createElement('time'), { textContent: new Date(item.ts * 1000).toLocaleString('tr-TR') }));
+    card.append(head, Object.assign(document.createElement('p'), { textContent: item.body || '' }));
+    if (item.delivered === false) card.append(Object.assign(document.createElement('small'), { textContent: 'Telefona ulaşmadı' }));
+    return card;
+  }));
+}
+$('bildirim-ac').addEventListener('click', openNotifications);
+$('bildirim-kapat').addEventListener('click', () => $('bildirim-dialog').close());
 $('action-form').addEventListener('submit', async (event) => {
   event.preventDefault();
   const target = $('action-target').value.trim();

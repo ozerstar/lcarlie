@@ -5270,3 +5270,14 @@ html[data-lcarlie-theme] .pz-k-pazarama { --pz: #2f5f7d; }
 .go-ekip-karar { align-self: flex-start; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; }
 .go-ekip-karar.is-onay { background: #e3efe6; color: #2f6b45; }
 .go-ekip-karar.is-ret { background: #f6e3df; color: #9a3d2f; }
+
+/* 09.12.2026: bildirim geçmişi (🔔) */
+.bl-dialog { width: min(94vw, 620px); max-height: min(82vh, 760px); overflow: auto; }
+.bl-liste { display: flex; flex-direction: column; gap: 10px; }
+.bl-oge { padding: 12px 14px; border: 1px solid var(--line-strong, #3a3a3a); border-radius: 10px; }
+.bl-oge.is-ulasmadi { opacity: .7; }
+.bl-ust { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+.bl-ust time { flex: none; font-size: 12px; opacity: .7; }
+.bl-oge p { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+.bl-oge small { display: block; margin-top: 6px; font-size: 11px; opacity: .75; }
+.bl-bos { opacity: .75; line-height: 1.5; }

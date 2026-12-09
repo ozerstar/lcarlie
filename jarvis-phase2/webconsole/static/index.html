@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#f5f2ec">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
-  <link rel="stylesheet" href="/app.css?v=18">
+  <link rel="stylesheet" href="/app.css?v=19">
   <link rel="stylesheet" href="/experience.css?v=2">
   <link rel="stylesheet" href="/leadership.css?v=4">
   <link rel="stylesheet" href="/desktop-editorial.css?v=7">
@@ -137,6 +137,7 @@
     <div class="tb-meta">
       <button id="quickSearch" class="quick-action" type="button" aria-label="Bölüm ara" title="Bölüm ara (Ctrl+K)">⌕ <span>Bölüm ara</span></button>
       <button id="quickChat" class="quick-action" type="button" aria-label="L’carlie’ye soru sor">✦ <span>L’carlie’ye sor</span></button>
+      <button id="quickBildirim" class="quick-action" type="button" aria-label="Bildirim geçmişi" title="Telefona giden bildirimler">🔔 <span>Bildirimler</span></button>
       <button id="quickApprovals" class="quick-action quick-approvals" type="button" aria-label="Bekleyen onayları aç">Onaylar <span id="quickApprovalCount" class="quick-count">—</span></button>
       <div class="tb-clock"><span id="tbDate" class="tb-date">—</span><span id="tbTime" class="tb-time">—</span></div>
       <div class="tb-live" id="tbLive"><span class="live-dot"></span><span id="tbLiveText" class="live-text">BAĞLANIYOR</span></div>
@@ -145,6 +146,11 @@
       <button id="logoutBtn" class="ghost-btn" type="button">Çıkış</button>
     </div>
   </header>
+
+  <dialog id="bildirimDialog" class="view-search-dialog bl-dialog" aria-label="Bildirim geçmişi">
+    <div class="view-search-head"><strong>Bildirimler</strong><button id="bildirimClose" type="button" aria-label="Kapat">×</button></div>
+    <div id="bildirimListe" class="bl-liste"><p class="bl-bos">Yükleniyor…</p></div>
+  </dialog>
 
   <dialog id="viewSearchDialog" class="view-search-dialog" aria-label="Bölüm ara">
     <div class="view-search-head"><strong>Bölüm ara</strong><button id="viewSearchClose" type="button" aria-label="Kapat">×</button></div>
@@ -1510,7 +1516,7 @@
 
 <script src="/vendor/leaflet/leaflet.js"></script>
   <script src="/display-text.js?v=6"></script>
-<script src="/app.js?v=40"></script>
+<script src="/app.js?v=41"></script>
   <script src="/desktop-editorial.js?v=5"></script>
   <script src="/interior.js?v=3"></script>
   <script src="/workspace-refresh.js?v=2"></script>

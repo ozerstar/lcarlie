@@ -43,6 +43,7 @@ def send(subscription: dict, title: str, body: str, tag: str) -> bool:
             ttl=3600,
             timeout=10,
         )
+        push_store.record(title, body, tag)
         return True
     except WebPushException as error:
         status = getattr(getattr(error, "response", None), "status_code", None)

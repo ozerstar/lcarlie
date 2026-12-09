@@ -33,6 +33,20 @@ class PushStoreTests(unittest.TestCase):
         push_store.remove(subscription["endpoint"])
         self.assertIsNone(push_store.get(identifier))
 
+    def test_history_records_full_text_once_newest_first(self):
+        push_store.record("Farmazon", "uzun metin " * 40, "eposta-analiz")
+        push_store.record("Farmazon", "uzun metin " * 40, "eposta-analiz")  # ikinci abone
+        push_store.record("Sipariş", "Wix 10107", "siparis-1", delivered=False)
+        kayitlar = push_store.history()
+        self.assertEqual([k["title"] for k in kayitlar], ["Sipariş", "Farmazon"])
+        self.assertEqual(kayitlar[1]["body"], "uzun metin " * 40)
+        self.assertFalse(kayitlar[0]["delivered"])
+
+    def test_history_empty_and_record_never_raises(self):
+        self.assertEqual(push_store.history(), [])
+        with patch.object(push_store, "STATE_DIR", Path("/proc/yok")):
+            push_store.record("x", "y", "z")
+
     def test_rejects_non_push_endpoint(self):
         for endpoint in ("http://web.push.apple.com/example", "https://127.0.0.1/example",
                          "https://web.push.apple.com.evil.example/test"):

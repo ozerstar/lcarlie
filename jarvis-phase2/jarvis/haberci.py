@@ -103,6 +103,7 @@ def push_gonder(baslik: str, metin: str, etiket: str) -> str:
             if kod in (404, 410):
                 push_store.remove(abone["endpoint"])
             son_hata = "push %s" % kod
+    push_store.record(baslik, metin, etiket, delivered=bool(ulasan))
     if not ulasan:
         raise BildirimHatasi(son_hata or "hicbir aboneye ulasilamadi")
     return "%d abone" % ulasan

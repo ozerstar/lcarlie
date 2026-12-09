@@ -367,6 +367,28 @@ document.addEventListener('keydown', (event) => {
 qs('quickChat').addEventListener('click', () => qs('chatInput').focus());
 qs('quickApprovals').addEventListener('click', () => setView('gorevler'));
 
+// 09.12.2026 sahip: "bildirim geldi okuyamadım; eski bildirimleri görebileceğim
+// bir buton". Telefona giden her bildirim tam metniyle burada okunur.
+async function bildirimleriAc() {
+  const liste = qs('bildirimListe');
+  liste.innerHTML = '<p class="bl-bos">Yükleniyor…</p>';
+  qs('bildirimDialog').showModal();
+  const r = await api('/api/push/gecmis');
+  const kayitlar = (r.ok && r.body && r.body.bildirimler) || [];
+  if (!r.ok) { liste.innerHTML = '<p class="bl-bos">Bildirimler okunamadı.</p>'; return; }
+  if (!kayitlar.length) {
+    liste.innerHTML = '<p class="bl-bos">Henüz kayıtlı bildirim yok. 09.12.2026 akşamından itibaren telefona giden her bildirim burada listelenir.</p>';
+    return;
+  }
+  liste.innerHTML = kayitlar.map((k) => `<article class="bl-oge${k.delivered === false ? ' is-ulasmadi' : ''}">
+      <div class="bl-ust"><strong>${escapeHtml(k.title || 'Bildirim')}</strong><time>${escapeHtml(new Date(k.ts * 1000).toLocaleString('tr-TR'))}</time></div>
+      <p>${escapeHtml(k.body || '')}</p>
+      ${k.delivered === false ? '<small>Telefona ulaşmadı</small>' : ''}
+    </article>`).join('');
+}
+qs('quickBildirim').addEventListener('click', bildirimleriAc);
+qs('bildirimClose').addEventListener('click', () => qs('bildirimDialog').close());
+
 qs('mainNav').addEventListener('click', (event) => {
   const btn = event.target.closest('.nav-item');
   if (!btn || btn.disabled) return;
