@@ -220,7 +220,7 @@ class TekilSlot(unittest.TestCase):
     def test_slot_hesabi(self):
         self.assertEqual(lu.slot_hesabi("OGLEN"), "SIRKET")
         self.assertEqual(lu.slot_hesabi("SABAH"), "SAHSI")
-        self.assertEqual(lu.slot_hesabi("AKSAM"), "SAHSI")
+        self.assertEqual(lu.slot_hesabi("AKSAM"), "SIRKET")
 
     def test_ayni_gun_iki_hesap_ayni_konu_olmaz(self):
         # 14 günlük eşiği (0,5) aşmayan ama aynı günü dolduracak yakın konu

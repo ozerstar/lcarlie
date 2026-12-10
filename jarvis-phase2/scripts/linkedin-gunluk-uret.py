@@ -415,7 +415,7 @@ def varsayilan_slot(simdi: dt.datetime) -> str:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--slot", default="", help="SABAH | AKSAM (şahsi) | OGLEN (şirket); varsayılan saate göre")
+    ap.add_argument("--slot", default="", help="SABAH (şahsi) | OGLEN, AKSAM (şirket); varsayılan saate göre")
     ap.add_argument("--gun", default="", help="YYYY-MM-DD (varsayılan bugün)")
     ap.add_argument("--eksen", default="", help="KURUCU | MARKA | B2B (döngü yerine)")
     ap.add_argument("--urun", default="", help="MARKA ekseninde ürün slug'ı")

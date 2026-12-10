@@ -30,12 +30,14 @@ SLOT_SAATI = {"SABAH": (8, 30), "OGLEN": (12, 30), "AKSAM": (18, 30)}
 # SAHSI: Özer Yıldız'ın şahsi hesabı (SABAH + AKSAM). SIRKET: L'CARLIÉ şirket
 # sayfası (OGLEN), varsayılan KAPALI (LINKEDIN_SIRKET_AKTIF).
 HESAPLAR = ("SAHSI", "SIRKET")
-HESAP_SLOTLARI = {"SAHSI": ("SABAH", "AKSAM"), "SIRKET": ("OGLEN",)}
+# 10.12.2026 sahip: "bana günde 1, LCARLIÉye günde 2 post". Şahsi: SABAH;
+# şirket sayfası: OGLEN + AKSAM.
+HESAP_SLOTLARI = {"SAHSI": ("SABAH",), "SIRKET": ("OGLEN", "AKSAM")}
 HESAP_ADI = {"SAHSI": "Özer Yıldız", "SIRKET": "L'CARLIÉ şirket sayfası"}
 
 
 def slot_hesabi(slot: str) -> str:
-    return "SIRKET" if slot == "OGLEN" else "SAHSI"
+    return "SAHSI" if slot == "SABAH" else "SIRKET"
 DURUMLAR = ("TASLAK", "ONAY_BEKLIYOR", "ONAYLANDI", "REDDEDILDI", "YAYINLANDI", "HATA")
 
 UZUNLUK_ALT, UZUNLUK_UST = 900, 1600
