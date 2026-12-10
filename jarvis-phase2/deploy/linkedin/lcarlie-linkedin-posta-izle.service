@@ -1,0 +1,12 @@
+[Unit]
+Description=LCARLIE info@ kutusunda LinkedIn/Microsoft postasi -> sahibe bildirim
+# 10.12.2026 sahip: info@'yu goremiyor; LinkedIn API basvurusu postalari oraya gelir.
+
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/opt/lcarlie/jarvis-phase2
+Environment=JARVIS_STATE_DIR=/opt/lcarlie/jarvis-phase2/state
+ExecStart=/usr/bin/flock -n /run/lcarlie-linkedin-posta-izle.lock /opt/lcarlie/jarvis-phase2/venv/bin/python /opt/lcarlie/jarvis-phase2/scripts/linkedin-posta-izle.py
+TimeoutStartSec=5min
+Nice=10

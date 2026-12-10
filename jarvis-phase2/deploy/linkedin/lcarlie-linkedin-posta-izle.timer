@@ -1,0 +1,10 @@
+[Unit]
+Description=info@ LinkedIn/Microsoft postasi takibi (15 dk)
+
+[Timer]
+OnBootSec=5min
+OnCalendar=*:0/15
+RandomizedDelaySec=60
+
+[Install]
+WantedBy=timers.target
