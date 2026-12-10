@@ -452,13 +452,22 @@ def main() -> int:
     taban = datetime.fromisoformat(TABAN.read_text().strip())
     islenen: dict[str, str] = json.loads(ISLENEN.read_text()) if ISLENEN.exists() else {}
 
-    veri = graph(sayfa + "/conversations", jeton, {
-        "platform": "instagram", "limit": 60,
-        "fields": "updated_time,messages.limit(10){id,message,from,created_time,attachments,"
-                  "story,shares{link}}"})
+    # 10.12: 60'lik istek Meta'dan "reduce the amount of data" (500) aliyordu; kucuk sayfa + geri cekilme.
+    alanlar = ("updated_time,messages.limit(10){id,message,from,created_time,attachments,"
+               "story,shares{link}}")
+    veri: dict = {}
+    for adet in (20, 10, 5):
+        try:
+            veri = graph(sayfa + "/conversations", jeton,
+                         {"platform": "instagram", "limit": adet, "fields": alanlar})
+            break
+        except RuntimeError as h:
+            if "reduce the amount" not in str(h) or adet == 5:
+                raise
     konusmalar = list(veri.get("data", []))
-    # Yoğun günde 60 konuşma yetmiyor (09.12: @laraozdmrr_ listeden düştü); pencere dolana dek sayfala.
-    while (veri.get("paging") or {}).get("next") and konusmalar             and simdi - zaman(konusmalar[-1]["updated_time"]) < PENCERE:
+    # Yogun gunde tek sayfa yetmiyor (09.12: @laraozdmrr_ listeden dustu); pencere dolana dek sayfala.
+    while ((veri.get("paging") or {}).get("next") and konusmalar
+           and simdi - zaman(konusmalar[-1]["updated_time"]) < PENCERE):
         with urllib.request.urlopen(veri["paging"]["next"], timeout=30) as r:
             veri = json.load(r)
         konusmalar += veri.get("data", [])
