@@ -85,6 +85,7 @@ import chat_turns  # noqa: E402
 import personal_chat  # noqa: E402
 import mobile_features  # noqa: E402
 import google_workspace  # noqa: E402
+import linkedin_baglanti  # noqa: E402
 import unified_actions  # noqa: E402
 import voice_bridge  # noqa: E402
 import personal_planner  # noqa: E402
@@ -1242,6 +1243,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._route_canva(path, parse_qs(parsed.query))
             elif path.startswith("/google/"):
                 self._route_google(path, parse_qs(parsed.query))
+            elif path.startswith("/linkedin/"):
+                self._route_linkedin(path, parse_qs(parsed.query))
             else:
                 self._route_static(path)
         except Exception:  # noqa: BLE001
@@ -1704,6 +1707,39 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
 
+    def _route_linkedin(self, path: str, query: dict) -> None:
+        """10.12.2026: LinkedIn OAuth. Başlatmayı yalnız yönetici yapar; dönüş
+        tek kullanımlık state ile doğrulanır (Google akışıyla aynı desen)."""
+        from urllib.parse import quote
+        if path == "/linkedin/baslat":
+            session = self._current_session()
+            if session is None or not session.admin:
+                self._send_json(403, {"error": "Yalnız yönetici."})
+                return
+            try:
+                destination = linkedin_baglanti.baslat((query.get("hesap") or ["SAHSI"])[0])
+            except linkedin_baglanti.LinkedinHatasi as exc:
+                destination = "/linkedin.html?sonuc=hata&neden=" + quote(str(exc))
+        elif path == "/linkedin/callback":
+            if query.get("error"):
+                neden = (query.get("error_description") or query.get("error") or ["izin verilmedi"])[0]
+                destination = "/linkedin.html?sonuc=hata&neden=" + quote(neden[:160])
+            else:
+                try:
+                    linkedin_baglanti.callback((query.get("code") or [""])[0],
+                                               (query.get("state") or [""])[0])
+                    destination = "/linkedin.html?sonuc=ok"
+                except linkedin_baglanti.LinkedinHatasi as exc:
+                    destination = "/linkedin.html?sonuc=hata&neden=" + quote(str(exc))
+        else:
+            self._send_json(404, {"error": "not found"})
+            return
+        self.send_response(302)
+        self.send_header("Location", destination)
+        self.send_header("Content-Length", "0")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+
     # -- static frontend --------------------------------------------------
     def _route_static(self, path: str) -> None:
         if path == "/":
@@ -2048,6 +2084,13 @@ class Handler(BaseHTTPRequestHandler):
                 self._send_json(200, {"public_key": push_store.public_key()})
             except OSError:
                 self._send_json(503, {"error": "push unavailable"})
+            return
+
+        if path == "/api/linkedin/durum":
+            if not session.admin:
+                self._send_json(403, {"error": "Yalnız yönetici."})
+                return
+            self._send_json(200, linkedin_baglanti.durum())
             return
 
         if path == "/api/push/gecmis":
@@ -2614,6 +2657,21 @@ class Handler(BaseHTTPRequestHandler):
             return
         if not self._require_csrf(session):
             self._send_json(403, {"error": "csrf token missing or invalid"})
+            return
+
+        if path == "/api/linkedin/istemci":
+            if not session.admin:
+                self._send_json(403, {"error": "Yalnız yönetici."})
+                return
+            body = _read_json_body(self)
+            try:
+                linkedin_baglanti.istemci_kaydet(str(body.get("client_id") or ""),
+                                                 str(body.get("client_secret") or ""),
+                                                 str(body.get("hesap") or "SAHSI"))
+            except linkedin_baglanti.LinkedinHatasi as exc:
+                self._send_json(400, {"error": str(exc)})
+                return
+            self._send_json(200, {"ok": True})
             return
 
         if path == "/api/voice/realtime/session":

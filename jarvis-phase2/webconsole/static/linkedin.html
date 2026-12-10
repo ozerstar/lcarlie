@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LinkedIn Bağlantısı</title>
+  <link rel="stylesheet" href="/linkedin.css?v=1">
+</head>
+<body>
+  <main class="li">
+    <h1>LinkedIn bağlantısı</h1>
+    <p class="li-not">Jarvis onayladığın postları bu bağlantıyla yayınlar: senin profiline günde 1, L’CARLIÉ sayfasına günde 2.</p>
+    <p id="liSonuc" class="li-sonuc" role="status" hidden></p>
+
+    <section class="li-kart" data-hesap="SAHSI">
+      <h2>Özer Yıldız profili <span class="li-not" data-alan="durum">—</span></h2>
+      <p class="li-not">LinkedIn Developer › <b>L'CARLIE Jarvis</b> › Auth › <b>Primary Client Secret</b>’ı yapıştır. Anahtar yalnız sunucuda saklanır.</p>
+      <form autocomplete="off">
+        <label>Client ID<input data-alan="id" required></label>
+        <label>Client Secret<input data-alan="sir" type="password" placeholder="kayıtlıysa boş bırak"></label>
+        <div class="li-satir"><button type="submit">Kaydet</button><a class="li-dugme" href="/linkedin/baslat?hesap=SAHSI">Bağlan</a></div>
+        <span class="li-not" data-alan="not"></span>
+      </form>
+    </section>
+
+    <section class="li-kart" data-hesap="SIRKET">
+      <h2>L’CARLIÉ şirket sayfası <span class="li-not" data-alan="durum">—</span></h2>
+      <p class="li-not">LinkedIn Developer › <b>L'CARLIE Jarvis Sayfa</b> › Auth › <b>Primary Client Secret</b>’ı yapıştır. Anahtar yalnız sunucuda saklanır. LinkedIn’in “Community Management API” onayı gelmeden “Bağlan” izin hatası verir.</p>
+      <form autocomplete="off">
+        <label>Client ID<input data-alan="id" required></label>
+        <label>Client Secret<input data-alan="sir" type="password" placeholder="kayıtlıysa boş bırak"></label>
+        <div class="li-satir"><button type="submit">Kaydet</button><a class="li-dugme" href="/linkedin/baslat?hesap=SIRKET">Bağlan</a></div>
+        <span class="li-not" data-alan="not"></span>
+      </form>
+    </section>
+
+    <p><a href="/">← Panele dön</a></p>
+  </main>
+  <script src="/linkedin.js?v=1"></script>
+</body>
+</html>
