@@ -220,9 +220,13 @@ def yayin_adayi(simdi: dt.datetime, hesap: str = "SAHSI") -> tuple[dict | None, 
                {"h": hesap})
     son_yayin = (son[0] or {}).get("son") if son else None
     adaylar = psql("""SELECT row_to_json(t) FROM (
-      SELECT gonderi_id, gun::text, slot, hesap, metin, denetim FROM core.linkedin_gonderi
+      SELECT gonderi_id, gun::text, slot, hesap, metin, denetim, konu, gorsel_dosya
+        FROM core.linkedin_gonderi
        WHERE durum = 'ONAYLANDI' AND linkedin_urn IS NULL AND yayin_deneme_at IS NULL
          AND hesap = :'h'
+         -- 10.12.2026 sahip: "logo içeren görsel ürettirip paylaş". Görsel hazır
+         -- olana (ya da linkedin-gorsel-uret.py vazgeçene) kadar post bekler.
+         AND (gorsel_dosya IS NOT NULL OR coalesce(gorsel_rapor->>'vazgec', '') <> '')
        ORDER BY gun, CASE slot WHEN 'SABAH' THEN 0 WHEN 'OGLEN' THEN 1 ELSE 2 END) t;""",
                    {"h": hesap})
     bayat, secilen = [], None
@@ -277,11 +281,40 @@ def yazar_urn(hesap: str, token: str) -> str:
     return kisi_urn(token)
 
 
-def post_govdesi(yazar: str, metin: str) -> dict:
-    return {"author": yazar, "commentary": lu.little_text(metin), "visibility": "PUBLIC",
-            "distribution": {"feedDistribution": "MAIN_FEED", "targetEntities": [],
-                             "thirdPartyDistributionChannels": []},
-            "lifecycleState": "PUBLISHED", "isReshareDisabledByAuthor": False}
+def post_govdesi(yazar: str, metin: str, gorsel_urn: str = "", alt_metin: str = "") -> dict:
+    govde = {"author": yazar, "commentary": lu.little_text(metin), "visibility": "PUBLIC",
+             "distribution": {"feedDistribution": "MAIN_FEED", "targetEntities": [],
+                              "thirdPartyDistributionChannels": []},
+             "lifecycleState": "PUBLISHED", "isReshareDisabledByAuthor": False}
+    if gorsel_urn:
+        govde["content"] = {"media": {"id": gorsel_urn, "altText": (alt_metin or "L'CARLIÉ")[:120]}}
+    return govde
+
+
+GORSEL_DIZIN = pathlib.Path(os.environ.get("JARVIS_STATE_DIR", str(KOK / "state"))) / "linkedin-gorsel"
+
+
+def gorsel_yukle(yazar: str, token: str, dosya: pathlib.Path, istek=None) -> str:
+    """Images API: initializeUpload -> PUT. Görsel urn'ü döner; düşerse RuntimeError."""
+    istek = istek or _istek
+    kod, _, govde = istek("POST", "/rest/images?action=initializeUpload", token,
+                          {"initializeUploadRequest": {"owner": yazar}}, api_surumu())
+    if kod != 200:
+        raise RuntimeError("görsel yükleme başlatılamadı HTTP %s" % kod)
+    deger = json.loads(govde).get("value") or {}
+    adres, urn = deger.get("uploadUrl"), deger.get("image")
+    if not (adres and urn):
+        raise RuntimeError("görsel yükleme yanıtı eksik")
+    yukle = urllib.request.Request(adres, data=dosya.read_bytes(), method="PUT",
+                                   headers={"Authorization": "Bearer " + token,
+                                            "Content-Type": "application/octet-stream"})
+    try:
+        with urllib.request.urlopen(yukle, timeout=60) as c:
+            if c.status not in (200, 201):
+                raise RuntimeError("görsel yüklenemedi HTTP %s" % c.status)
+    except urllib.error.HTTPError as h:
+        raise RuntimeError("görsel yüklenemedi HTTP %s" % h.code) from None
+    return urn
 
 
 def yayinla(aday: dict, token: str, istek=None) -> str:
@@ -305,8 +338,12 @@ def yayinla(aday: dict, token: str, istek=None) -> str:
     istek = istek or _istek
     try:
         yazar = yazar_urn(hesap, token)
+        gorsel = GORSEL_DIZIN / aday["gorsel_dosya"] if aday.get("gorsel_dosya") else None
+        gorsel_urn = gorsel_yukle(yazar, token, gorsel, istek if istek is not _istek else None) \
+            if gorsel and gorsel.is_file() else ""
         kod, basliklar, govde = istek("POST", "/rest/posts", token,
-                                      post_govdesi(yazar, aday["metin"]), api_surumu())
+                                      post_govdesi(yazar, aday["metin"], gorsel_urn,
+                                                   aday.get("konu") or ""), api_surumu())
     except (urllib.error.URLError, TimeoutError, OSError) as hata:
         kod, basliklar, govde = None, {}, "ağ hatası: %s" % type(hata).__name__
     except RuntimeError as hata:

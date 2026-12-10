@@ -12,6 +12,8 @@ import os
 import pathlib
 import subprocess
 import unittest
+import json
+import tempfile
 from contextlib import redirect_stdout
 from unittest.mock import patch
 
@@ -360,6 +362,24 @@ class Yayin(unittest.TestCase):
         with patch.dict(os.environ, {"LINKEDIN_API_VERSION": ""}):
             self.assertEqual(YAYIN.api_surumu(dt.date(2026, 12, 1)), "202610")
             self.assertEqual(YAYIN.api_surumu(dt.date(2027, 1, 15)), "202611")
+
+    def test_gorselli_post_govdesi_ve_yukleme(self):
+        g = YAYIN.post_govdesi("urn:li:person:x", "Merhaba", "urn:li:image:1", "konu")
+        self.assertEqual(g["content"]["media"]["id"], "urn:li:image:1")
+        self.assertNotIn("content", YAYIN.post_govdesi("urn:li:person:x", "Merhaba"))
+        dizin = tempfile.TemporaryDirectory()
+        self.addCleanup(dizin.cleanup)
+        gecici = pathlib.Path(dizin.name) / "g.jpg"
+        gecici.write_bytes(b"jpg")
+        istek = lambda *a, **k: (200, {}, json.dumps({"value": {"uploadUrl": "https://x/y", "image": "urn:li:image:9"}}))  # noqa: E731
+        class Yanit:
+            status = 201
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+        with patch("urllib.request.urlopen", return_value=Yanit()):
+            self.assertEqual(YAYIN.gorsel_yukle("urn:li:person:x", "t", gecici, istek), "urn:li:image:9")
+        with self.assertRaises(RuntimeError):
+            YAYIN.gorsel_yukle("urn:li:person:x", "t", gecici, lambda *a, **k: (403, {}, ""))
 
     def test_post_govdesi(self):
         g = YAYIN.post_govdesi("urn:li:person:x", "Merhaba (dünya)")
