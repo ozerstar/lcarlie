@@ -250,8 +250,30 @@ def ek_etiketi(m: dict) -> str:
     return ", ".join(parca)
 
 
-def ekleri_indir(gecmis: list[dict], own: set[str], klasor: Path) -> list[str]:
-    """Müşterinin en yeni EK_TAVANI görsel/videosunu indirir; videodan 2 kare alır."""
+VIDEO_ARSIV = KOK / "state" / "ig-etiket" / "videolar"
+_whisper = None
+
+
+def konusma_metni(dosya: Path) -> str:
+    """Videodaki konuşmayı yazıya döker (faster-whisper small, CPU). Olmazsa boş döner."""
+    global _whisper
+    try:
+        if _whisper is None:
+            from faster_whisper import WhisperModel
+            _whisper = WhisperModel("small", device="cpu", compute_type="int8")
+        parcalar, _ = _whisper.transcribe(str(dosya), language="tr")
+        return " ".join(x.text.strip() for x in parcalar)[:1500]
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def ekleri_indir(gecmis: list[dict], own: set[str], klasor: Path,
+                 kullanici: str = "", videolar: list | None = None) -> list[str]:
+    """Müşterinin en yeni EK_TAVANI görsel/videosunu indirir.
+    Bizim son mesajımızdan SONRA gelen videolar için (10.12 sahip: "onayı ver ama kontrol et")
+    3 kare + konuşma metni + mevzuat taraması yapılır ve `videolar` listesine yazılır."""
+    son_biz = max((m["created_time"] for m in gecmis if (m.get("from") or {}).get("id") in own),
+                  default="")
     adresler = []
     for m in reversed(gecmis):
         if (m.get("from") or {}).get("id") in own:
@@ -260,7 +282,8 @@ def ekleri_indir(gecmis: list[dict], own: set[str], klasor: Path) -> list[str]:
             if a.get("image_data", {}).get("url"):
                 adresler.append(("g", a["image_data"]["url"]))
             elif a.get("video_data", {}).get("url"):
-                adresler.append(("v", a["video_data"]["url"]))
+                adresler.append(("v" if m["created_time"] > son_biz else "eskiv",
+                                 a["video_data"]["url"]))
         hikaye = m.get("story") or {}
         for anahtar in ("reply_to", "mention"):
             if (hikaye.get(anahtar) or {}).get("link"):
@@ -274,7 +297,34 @@ def ekleri_indir(gecmis: list[dict], own: set[str], klasor: Path) -> list[str]:
                 hedef.write_bytes(r.read(25_000_000))
         except Exception:  # noqa: BLE001
             continue
-        if tur == "v" or tip.startswith("video"):
+        if tur == "v" and videolar is not None:
+            sure = 0.0
+            try:
+                sure = float(subprocess.run(
+                    ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
+                     str(hedef)], capture_output=True, text=True, timeout=30).stdout.strip() or 0)
+            except (ValueError, subprocess.SubprocessError):
+                pass
+            for k, oran in enumerate((0.15, 0.5, 0.85)):
+                kare = klasor / ("ek%d-kare%d.jpg" % (sira, k))
+                subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-ss", "%.1f" % (sure * oran),
+                                "-i", str(hedef), "-frames:v", "1", "-vf", "scale=720:-2",
+                                str(kare)], timeout=60)
+                if kare.exists():
+                    dosyalar.append(str(kare))
+            metin = konusma_metni(hedef)
+            bulgu = sorted({f.matched for f in compliance.review(metin).blocked}) if metin else []
+            videolar.append({"sira": sira, "sure": round(sure, 1), "konusma": metin,
+                             "tarama": bulgu})
+            try:
+                arsiv = VIDEO_ARSIV / (kullanici or "bilinmeyen")
+                arsiv.mkdir(parents=True, exist_ok=True)
+                (arsiv / ("%s_%s_%d.mp4" % (kullanici, datetime.now(timezone.utc)
+                                             .strftime("%Y-%m-%d_%H%M"), sira))).write_bytes(
+                    hedef.read_bytes())
+            except OSError:
+                pass
+        elif tur in ("v", "eskiv") or tip.startswith("video"):
             for k, sn in enumerate((1, 4)):
                 kare = klasor / ("ek%d-kare%d.jpg" % (sira, k))
                 subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-ss", str(sn), "-i", str(hedef),
@@ -287,7 +337,7 @@ def ekleri_indir(gecmis: list[dict], own: set[str], klasor: Path) -> list[str]:
             dosyalar.append(str(yol))
     for d in dosyalar:
         os.chmod(d, 0o644)
-    return dosyalar[:5]
+    return dosyalar[:9]
 
 
 # ---------------------------------------------------------------- olumsuz dil
@@ -341,13 +391,19 @@ UGC / İŞ BİRLİĞİ TEKLİFLERİ (ürün karşılığı video, reklam, tanıt
 DEVRET (cevap yazma, ekibe bırak): sağlık sorunu, yan etki, hamilelik/emzirme, ilaç; şikâyet; sipariş, kargo, iade, ödeme, kod çalışmıyor; adres/telefon/kişisel veri; bayi, toptan, eczane, ajans, tedarikçi, basın; sesli mesaj ya da ekte göremediğin içerik; emin olmadığın her şey.
 EKLER: Müşterinin gönderdiği görseller ve videolardan kareler bu mesaja ekli olabilir; önce onlara bak ve içeriğe göre cevap ver. İş birliği videosu/içerik teslimi ise kısa teşekkür et ve ekibin inceleyip döneceğini söyle (CEVAP), gerekçede içeriği bir cümleyle anlat. Hikâyesinde bizi etiketlediyse içtenlikle teşekkür et. Görselde ürün ya da cilt sorunu soruluyorsa sağlık kuralları geçerli (DEVRET).
 KAPANIŞ: kişi "tamam", "teşekkürler", iyi dilek ya da emojiyle kapattıysa yine CEVAP ver: tek cümle, sıcak kapanış (ör. rica, iyi günler/iyi çalışmalar dileği, 1 emoji); link şart değil, tekrar teklif yapma.
+VİDEO ONAYI (10.12 sahip: "onayı ver ama kontrol et"): İsteğin sonunda "VİDEO KONTROLÜ" bölümü varsa süren iş birliğinde yeni video gelmiştir. Ekteki karelere ve konuşma metnine bak, şunların HEPSİNİ kontrol et:
+ 1) Karelerde L'CARLIÉ ürünü/ambalajı görünüyor ve konuşulan ürün o (konuşma metni otomatik çeviridir; "Likarli/Hidravi" gibi yazımlar L'CARLIÉ/HYDRAVIE demektir).
+ 2) Konuşmada ve ekrandaki yazılarda tedavi/iyileştirme/kesin sonuç vaadi, hastalık adı, "en iyi / tek / mucize", rakip kötüleme, olumsuz ya da savunmacı dil yok. Otomatik tarama bulgusunu bağlamıyla değerlendir.
+ 3) Uygunsuz, ilgisiz ya da başka markayı öne çıkaran içerik yok; ürün açıkça kullanılıyor ya da tanıtılıyor.
+Hepsi uygunsa karar "ONAY": metin = kısa teşekkür + videonun onaylandığı + @lcarlie_tr ile ortak (Collab) Reels olarak paylaşabileceği + açıklamaya "iş birliği" ibaresi eklemesi rica + (3 versiyon henüz gelmediyse) diğer versiyonların müziksiz hallerini buradan iletmesi rica. Gerekçede kontrolü tek cümleyle özetle.
+Bir madde bile şüpheliyse ya da kareler/konuşma değerlendirilemiyorsa: DEVRET, gerekçede sorunu tek cümleyle yaz. VİDEO KONTROLÜ bölümü yoksa ONAY verme.
 SESSIZ yalnız şu durumlarda: mesaj metinsiz bir beğeni/tepki ise; ya da bizim son mesajımız zaten bir kapanış cevabıysa ve kişi yine yalnız teşekkür/emoji yazdıysa (teşekkür ping-pongu yapma).
 
 ÜRÜNLER (ad (slug)):
 {urunler}
 
 ÇIKTI: Yalnız şu JSON, başka bir şey yazma:
-{{"karar": "CEVAP" | "KOD" | "DEVRET" | "SESSIZ", "metin": "gönderilecek mesaj (CEVAP ve KOD'da)", "gerekce": "tek kısa cümle"}}"""
+{{"karar": "CEVAP" | "KOD" | "ONAY" | "DEVRET" | "SESSIZ", "metin": "gönderilecek mesaj (CEVAP ve KOD'da)", "gerekce": "tek kısa cümle"}}"""
 
 
 def reels_guveni(kullanici: str, takipci) -> tuple[str, float | None]:
@@ -416,7 +472,7 @@ def coz(metin: str) -> dict:
         return {"karar": "DEVRET", "gerekce": "model cevabı JSON değil"}
     d["karar"] = str(d.get("karar") or "").upper().strip()
     d["metin"] = str(d.get("metin") or "").strip()
-    if d["karar"] not in ("CEVAP", "KOD", "DEVRET", "SESSIZ"):
+    if d["karar"] not in ("CEVAP", "KOD", "ONAY", "DEVRET", "SESSIZ"):
         return {"karar": "DEVRET", "gerekce": "tanınmayan karar %r" % d["karar"]}
     return d
 
@@ -507,8 +563,16 @@ def main() -> int:
             mesajlar = istem(kullanici, profil.get("name", ""), takipci, gecmis, own, reels)
             with tempfile.TemporaryDirectory(prefix="igdm-", dir=EK_KOK) as gecici:
                 os.chmod(gecici, 0o755)
-                ekler = ekleri_indir(gecmis, own, Path(gecici))
+                videolar: list = []
+                ekler = ekleri_indir(gecmis, own, Path(gecici), kullanici, videolar)
                 kayit["ek"] = len(ekler) or None
+                if videolar:
+                    kayit["video_kontrol"] = videolar
+                    mesajlar[-1]["content"] += "\n\nVİDEO KONTROLÜ (yeni gelen %d video; kareler ekte):\n%s" % (
+                        len(videolar), "\n".join(
+                            "- video %d (%.0f sn): konuşma: %s | otomatik tarama: %s" % (
+                                v["sira"] + 1, v["sure"], v["konusma"] or "(konuşma yok/anlaşılmadı)",
+                                ", ".join(v["tarama"]) or "temiz") for v in videolar))
                 try:
                     kayit["saglayici"] = "claude_sekme"
                     karar = coz(sekme.uret(mesajlar, ekler))
@@ -537,7 +601,10 @@ def main() -> int:
                         defter(dict(kayit, olay="MODEL_YOK", hata=str(h2)[:160]))
                         continue
 
-        if karar["karar"] in ("CEVAP", "KOD"):
+        if karar["karar"] == "ONAY" and not kayit.get("video_kontrol"):
+            karar = {"karar": "DEVRET", "gerekce": "ONAY verildi ama kontrol edilen yeni video yok",
+                     "taslak": karar.get("metin", "")}
+        if karar["karar"] in ("CEVAP", "KOD", "ONAY"):
             sebep = kapilar(karar["metin"])
             if not sebep and karar["karar"] == "KOD" and karar["metin"].count(KOD_YER) != 1:
                 sebep = "KOD metninde {KOD} yer tutucusu tek değil"
@@ -558,6 +625,13 @@ def main() -> int:
                              "taslak": karar["metin"]}
             if karar["karar"] == "KOD":
                 karar["karar"] = "CEVAP"
+        if karar["karar"] == "ONAY":
+            kayit["video_onay"] = True
+            karar["karar"] = "CEVAP"
+            if not kuru:
+                push("Instagram: @%s videosu onaylandı" % kullanici,
+                     "%s — konuşma: %s" % (karar.get("gerekce", ""), "; ".join(
+                         (v["konusma"] or "-")[:200] for v in kayit["video_kontrol"])))
 
         kayit.update(karar=karar["karar"], gerekce=karar.get("gerekce", "")[:200])
         if karar["karar"] == "CEVAP":
