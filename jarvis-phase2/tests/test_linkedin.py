@@ -381,6 +381,15 @@ class Yayin(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             YAYIN.gorsel_yukle("urn:li:person:x", "t", gecici, lambda *a, **k: (403, {}, ""))
 
+    def test_capraz_etiket(self):
+        self.assertEqual(lu.capraz_etiket("SAHSI"), "@[L’CARLIÉ](urn:li:organization:145525509)")
+        self.assertEqual(lu.capraz_etiket("SIRKET"), "")
+        self.assertIn("urn:li:person:abc", lu.capraz_etiket("SIRKET", "urn:li:person:abc"))
+        c = YAYIN.post_govdesi("urn:li:person:x", "Gövde (bir).\n\n#dermokozmetik #girişimcilik",
+                               etiket=lu.capraz_etiket("SAHSI"))["commentary"]
+        self.assertIn("\\(bir\\)", c)                       # gövde kaçışlı
+        self.assertIn("\n\n@[L’CARLIÉ](urn:li:organization:145525509)\n\n{hashtag|", c)
+
     def test_post_govdesi(self):
         g = YAYIN.post_govdesi("urn:li:person:x", "Merhaba (dünya)")
         self.assertEqual(g["visibility"], "PUBLIC")

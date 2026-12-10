@@ -319,6 +319,32 @@ def yayin_oncesi_engel(metin: str) -> list[str]:
 _AYRILMIS = set("\\|{}@[]()<>#*_~")
 
 
+SIRKET_URN = "urn:li:organization:145525509"
+SIRKET_AD = "L’CARLIÉ"          # LinkedIn sayfa adı birebir (tipografik kesme)
+KISI_AD = "Murat Özer Yıldız"   # LinkedIn profil adı birebir
+
+
+def capraz_etiket(hesap: str, kisi_urn: str = "") -> str:
+    """10.12.2026 sahip: "birbirlerine etiket yap, etkileşim artsın".
+
+    Şahsi post L'CARLIÉ sayfasını, şirket postu Özer Yıldız'ı anar. Little
+    text mention biçimi; kişi urn'ü yoksa (şahsi bağlantı kurulmadıysa) boş döner.
+    """
+    if hesap == "SIRKET":
+        return "@[%s](%s)" % (KISI_AD, kisi_urn) if kisi_urn.startswith("urn:li:person:") else ""
+    return "@[%s](%s)" % (SIRKET_AD, SIRKET_URN)
+
+
+def etiketli_little_text(metin: str, etiket: str) -> str:
+    """Gövde + etiket satırı + hashtag satırı; etiket kaçışsız kalır (mention)."""
+    if not etiket:
+        return little_text(metin)
+    govde, _, son = (metin or "").rstrip().rpartition("\n\n")
+    if govde and son.lstrip().startswith("#"):
+        return little_text(govde) + "\n\n" + etiket + "\n\n" + little_text(son)
+    return little_text(metin) + "\n\n" + etiket
+
+
 def little_text(metin: str) -> str:
     """/rest/posts 'commentary' alanı ayrılmış karakterleri kaçışlı ister.
 

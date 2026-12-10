@@ -281,8 +281,9 @@ def yazar_urn(hesap: str, token: str) -> str:
     return kisi_urn(token)
 
 
-def post_govdesi(yazar: str, metin: str, gorsel_urn: str = "", alt_metin: str = "") -> dict:
-    govde = {"author": yazar, "commentary": lu.little_text(metin), "visibility": "PUBLIC",
+def post_govdesi(yazar: str, metin: str, gorsel_urn: str = "", alt_metin: str = "",
+                 etiket: str = "") -> dict:
+    govde = {"author": yazar, "commentary": lu.etiketli_little_text(metin, etiket), "visibility": "PUBLIC",
              "distribution": {"feedDistribution": "MAIN_FEED", "targetEntities": [],
                               "thirdPartyDistributionChannels": []},
              "lifecycleState": "PUBLISHED", "isReshareDisabledByAuthor": False}
@@ -343,7 +344,9 @@ def yayinla(aday: dict, token: str, istek=None) -> str:
             if gorsel and gorsel.is_file() else ""
         kod, basliklar, govde = istek("POST", "/rest/posts", token,
                                       post_govdesi(yazar, aday["metin"], gorsel_urn,
-                                                   aday.get("konu") or ""), api_surumu())
+                                                   aday.get("konu") or "",
+                                                   lu.capraz_etiket(hesap, os.environ.get(
+                                                       "LINKEDIN_PERSON_URN", ""))), api_surumu())
     except (urllib.error.URLError, TimeoutError, OSError) as hata:
         kod, basliklar, govde = None, {}, "ağ hatası: %s" % type(hata).__name__
     except RuntimeError as hata:
