@@ -47,6 +47,12 @@ class PushStoreTests(unittest.TestCase):
         with patch.object(push_store, "STATE_DIR", Path("/proc/yok")):
             push_store.record("x", "y", "z")
 
+    def test_real_webpush_blocked_inside_tests(self):
+        import pywebpush
+        self.assertTrue(push_store.test_icinde_gercek_gonderim(pywebpush.webpush))
+        from unittest.mock import MagicMock
+        self.assertFalse(push_store.test_icinde_gercek_gonderim(MagicMock()))
+
     def test_rejects_non_push_endpoint(self):
         for endpoint in ("http://web.push.apple.com/example", "https://127.0.0.1/example",
                          "https://web.push.apple.com.evil.example/test"):

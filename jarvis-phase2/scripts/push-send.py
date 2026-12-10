@@ -34,6 +34,9 @@ TUR_TAVANI = 5
 
 
 def send(subscription: dict, title: str, body: str, tag: str) -> bool:
+    if push_store.test_icinde_gercek_gonderim(webpush):
+        print("test ortami: gercek push gonderilmez", file=sys.stderr)
+        return False
     try:
         webpush(
             subscription_info={"endpoint": subscription["endpoint"], "keys": subscription["keys"]},

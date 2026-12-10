@@ -124,6 +124,18 @@ def all_subscriptions() -> dict:
     return _read()
 
 
+def test_icinde_gercek_gonderim(webpush_islevi) -> bool:
+    """Test sürecinde GERÇEK pywebpush çağrısı mı yapılmak üzere?
+
+    10.12.2026: push öncesi test süiti sahte LinkedIn yayınıyla sahibin telefonuna
+    "LinkedIn postu yayında" gönderdi; profilde post yoktu. Üretim kodu unittest
+    içe aktarmaz; testler webpush'u sahtesiyle değiştirdiyse engel yok.
+    """
+    return ("unittest" in sys.modules
+            and getattr(webpush_islevi, "__module__", "").startswith("pywebpush")
+            and not os.environ.get("JARVIS_TESTTE_GERCEK_PUSH"))
+
+
 def record(title: str, body: str, tag: str, delivered: bool = True) -> None:
     """Gönderilen bildirimi panelde (🔔) geri okunabilsin diye kaydeder.
 

@@ -83,6 +83,8 @@ def push_gonder(baslik: str, metin: str, etiket: str) -> str:
     import push_store
     from pywebpush import WebPushException, webpush
 
+    if push_store.test_icinde_gercek_gonderim(webpush):
+        raise BildirimHatasi("test ortami: gercek push gonderilmez")
     aboneler = push_store.all_subscriptions()
     if not aboneler:
         raise BildirimHatasi("push abonesi yok")
