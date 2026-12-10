@@ -1,0 +1,11 @@
+[Unit]
+Description=Wix + BasitKargo raw tazeleme (20 dk)
+
+[Timer]
+OnBootSec=5min
+OnCalendar=*:5/20
+RandomizedDelaySec=60
+Persistent=false
+
+[Install]
+WantedBy=timers.target

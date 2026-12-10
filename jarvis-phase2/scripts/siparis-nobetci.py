@@ -113,11 +113,18 @@ def siparis_yaz(s: pazaryeri.Siparis) -> int | None:
            _sayi(s.tutar), _m(s.musteri_ad), _m(s.sehir), len(s.kalemler),
            kalemler, ham))
     if not sonuc:
-        # Zaten vardi: yalniz durum tazelenir, haber VERILMEZ.
+        # Zaten vardi: durum + ham (kargo durumu, takip no) tazelenir, bos ad
+        # doldurulur; haber VERILMEZ. 10.12.2026: once yalniz odeme durumu
+        # yaziliyordu, kargolanan Wix siparisi panelde "gonderilmedi" kaliyordu.
         haberci.psql(
-            "UPDATE core.pazaryeri_siparis SET durum = %s, son_guncelleme = now() "
-            "WHERE kanal = %s AND siparis_no = %s AND durum IS DISTINCT FROM %s;"
-            % (_m(s.durum), _m(s.kanal), _m(s.siparis_no), _m(s.durum)))
+            "UPDATE core.pazaryeri_siparis SET durum = %s, ham = '%s'::jsonb, "
+            "  musteri_ad = CASE WHEN coalesce(musteri_ad, '') = '' THEN %s ELSE musteri_ad END, "
+            "  son_guncelleme = now() "
+            "WHERE kanal = %s AND siparis_no = %s AND (durum IS DISTINCT FROM %s "
+            "  OR ham IS DISTINCT FROM '%s'::jsonb "
+            "  OR (coalesce(musteri_ad, '') = '' AND %s <> ''));"
+            % (_m(s.durum), ham, _m(s.musteri_ad), _m(s.kanal), _m(s.siparis_no),
+               _m(s.durum), ham, _m(s.musteri_ad)))
         return None
     return int(sonuc.splitlines()[0])
 

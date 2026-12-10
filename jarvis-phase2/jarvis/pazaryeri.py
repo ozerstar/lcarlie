@@ -360,7 +360,14 @@ def wix(adet: int = 50) -> list[Siparis]:
         fatura = p.get("billingInfo") or {}
         sevk = (p.get("shippingInfo") or {}).get("shipmentDetails") or {}
         adres = sevk.get("address") or {}
-        ad = "%s %s" % (fatura.get("firstName") or "", fatura.get("lastName") or "")
+        # 10.12.2026 olculdu: Wix adi billingInfo.address.fullName altinda verir;
+        # kokteki firstName/lastName bos -> panelde tum Wix musterileri adsizdi.
+        tam = ((fatura.get("address") or {}).get("fullName")
+               or (sevk.get("address") or {}).get("fullName") or {})
+        ad = "%s %s" % (tam.get("firstName") or fatura.get("firstName") or "",
+                        tam.get("lastName") or fatura.get("lastName") or "")
+        takip = next(((f.get("trackingInfo") or {}) for f in (p.get("fulfillments") or [])
+                      if (f.get("trackingInfo") or {}).get("trackingNumber")), {})
         toplam = str((p.get("totals") or {}).get("total") or 0)
         cikti.append(Siparis(
             kanal="wix",
@@ -373,7 +380,9 @@ def wix(adet: int = 50) -> list[Siparis]:
             kalemler=[{"ad": i.get("name"), "adet": i.get("quantity"),
                        "barkod": i.get("sku")} for i in (p.get("lineItems") or [])],
             ham={"id": p.get("id"), "paymentMethod": fatura.get("paymentMethod"),
-                 "fulfillmentStatus": p.get("fulfillmentStatus")}))
+                 "fulfillmentStatus": p.get("fulfillmentStatus"),
+                 "takipNo": takip.get("trackingNumber"),
+                 "kargoFirmasi": takip.get("shippingProvider")}))
     return cikti
 
 

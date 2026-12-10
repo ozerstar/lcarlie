@@ -1,0 +1,12 @@
+[Unit]
+Description=Wix siparisleri + BasitKargo gonderileri raw katmanina (gun ici tazeleme)
+# 10.12.2026 sahip: "bugun gonderdigim Wix siparisini panelde goremedim".
+# Satis Merkezi ve KARGO yalniz 08:30 cron ile tazeleniyordu.
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/flock -n /run/lcarlie-raw-yukle.lock /usr/bin/python3 /opt/lcarlie/sql/raw-yukle.py
+# 0=SUCCESS 2=NO_DATA 3=PARTIAL ariza sayilmaz; yalniz 1 (FAILED) basarisiz
+SuccessExitStatus=2 3
+TimeoutStartSec=5min
+Nice=10
