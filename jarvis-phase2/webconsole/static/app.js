@@ -244,6 +244,9 @@ qs('loginForm').addEventListener('submit', async (event) => {
     qs('loginPass').value = '';
     // Rol ve "parola değişmeli" bilgisi oturumdan gelir; giriş cevabında yok.
     await checkSession();
+    // Girişe başka sayfadan gelindiyse oraya dön (yalnız bilinen hedefler; açık yönlendirme yok).
+    const donus = { linkedin: '/linkedin.html' }[new URLSearchParams(location.search).get('donus')];
+    if (donus) { location.href = donus; return; }
   } else {
     const msg = status === 429
       ? `Çok fazla deneme. ${body && body.retry_after_s ? body.retry_after_s + ' sn sonra tekrar deneyin.' : ''}`

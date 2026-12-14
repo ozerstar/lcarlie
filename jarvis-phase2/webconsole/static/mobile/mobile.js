@@ -71,7 +71,7 @@ function showLogin() {
   $('login').hidden = false; $('app').hidden = true; $('logout').hidden = true; status('Giriş gerekli');
 }
 function showApp() {
-  $('login').hidden = true; $('app').hidden = false; $('logout').hidden = false; $('bildirim-ac').hidden = false;
+  $('login').hidden = true; $('app').hidden = false; $('logout').hidden = false; $('bildirim-ac').hidden = false; $('linkedin-ac').hidden = false;
   status('Bağlı'); refreshMobile(); refreshPushStatus();
   if (new URLSearchParams(location.search).has('bildirim')) {
     history.replaceState(null, '', '/mobile/index.html');

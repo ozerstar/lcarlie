@@ -12,7 +12,7 @@ function hesapMetni(h) {
 
 async function yenile() {
   const oturum = await fetch('/api/session', { credentials: 'same-origin' }).then((r) => r.json());
-  if (!oturum.authenticated) { location.href = '/'; return; }
+  if (!oturum.authenticated) { location.href = '/?donus=linkedin'; return; }
   csrf = oturum.csrf_token;
   const r = await fetch('/api/linkedin/durum', { credentials: 'same-origin' });
   const d = r.ok ? await r.json() : {};
