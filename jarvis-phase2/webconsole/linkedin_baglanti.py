@@ -81,8 +81,10 @@ def istemci_kaydet(istemci_id: str, sir: str, hesap: str = "SAHSI") -> None:
     mevcut = o.env_dosyasi_oku(o.APP_ENV)
     if not sir:
         sir = mevcut.get("LINKEDIN_CLIENT_SECRET", "")
-    if not (8 <= len(sir) <= 200) or any(c.isspace() for c in sir):
-        raise LinkedinHatasi("Client Secret geçersiz görünüyor.")
+    # 14.12.2026: ekrandaki gizli (••••) değer yapıştırılınca LinkedIn 401 dönüyordu.
+    if not (16 <= len(sir) <= 200) or any(c.isspace() for c in sir) or not sir.isascii():
+        raise LinkedinHatasi("Client Secret eksik görünüyor: LinkedIn'de göz simgesine basıp "
+                             "yanındaki kopyala simgesiyle tamamını kopyalayın.")
     _yaz(o.APP_ENV, "# LinkedIn uygulamasi (panelden, %s). SIR: paylasma.\n"
                     "LINKEDIN_CLIENT_ID=%s\nLINKEDIN_CLIENT_SECRET=%s\nLINKEDIN_REDIRECT_URI=%s\n"
                     "LINKEDIN_ORG_URN=%s\n" % (time.strftime("%Y-%m-%d"), istemci_id, sir, YONLENDIRME, ORG_URN))
