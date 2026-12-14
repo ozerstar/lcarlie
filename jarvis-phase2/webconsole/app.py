@@ -1723,6 +1723,10 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/linkedin/callback":
             if query.get("error"):
                 neden = (query.get("error_description") or query.get("error") or ["izin verilmedi"])[0]
+                if (query.get("error") or [""])[0] == "invalid_scope_error":
+                    # 14.12.2026: şirket uygulamasında Community Management API onayı beklerken.
+                    neden = ("LinkedIn bu izni henüz açmadı (şirket sayfası için Community "
+                             "Management API onayı bekleniyor). Onay gelince tekrar Bağlan'a basın.")
                 destination = "/linkedin.html?sonuc=hata&neden=" + quote(neden[:160])
             else:
                 try:
