@@ -694,7 +694,8 @@ def _etiket_belgesi(siparisler: list) -> dict:
 
 
 TARAYICI_HEDEF = {"chatgpt_image": "ChatGPT · görsel", "chatgpt_chat": "ChatGPT · sohbet",
-                  "claude_chat": "Claude · sohbet"}
+                  "claude_chat": "Claude · sohbet", "gemini_chat": "Gemini · sohbet",
+                  "gemini_image": "Gemini · görsel"}
 TARAYICI_DURUM = {"BITTI": ("Tamamlandı", "ok"), "SUNULDU": ("Tamamlandı", "ok"),
                   "HATA": ("Yapılamadı", "kotu"), "INSAN_GEREKLI": ("Seni bekliyor", "orta")}
 GORSEL_UZANTI = (".png", ".jpg", ".jpeg", ".webp", ".gif")

@@ -18,6 +18,7 @@ KAYIT: dict[str, str] = {
     "chatgpt_chat": "handlers.chatgpt_chat",
     "claude_chat": "handlers.claude_chat",
     "gemini_chat": "handlers.gemini_chat",   # yalnız sunucu-chrome (01.12.2026)
+    "gemini_image": "handlers.gemini_image",  # yalnız sunucu-chrome (16.12.2026)
 }
 
 

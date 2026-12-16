@@ -67,8 +67,8 @@ class HedefVeUzunlukKapisi(unittest.TestCase):
         self.assertIn("length(istem) <= %d" % tarayici.EN_COK_ISTEM, metin)
 
     def test_hedef_kumesi_tablodaki_CHECK_ile_ayni(self):
-        # Hedef kısıtının GÜNCEL hâli: 01.12.2026'da gemini_chat bu geçişle eklendi.
-        metin = (KOK / "migrations" / "tarayici-gemini-ve-hedef-suzgeci.sql").read_text(encoding="utf-8")
+        # Hedef kısıtının GÜNCEL hâli: 16.12.2026'da gemini_image bu geçişle eklendi.
+        metin = (KOK / "migrations" / "tarayici-gemini-gorsel.sql").read_text(encoding="utf-8")
         kisit = metin[metin.index("ADD CONSTRAINT tarayici_isi_hedef_check"):]
         kisit = kisit[:kisit.index(";")]
         self.assertEqual(set(re.findall(r"'([a-z_]+)'::text", kisit)), set(tarayici.HEDEFLER))
@@ -247,7 +247,8 @@ class YedekYol(unittest.TestCase):
     def test_metin_hedeflerinin_yedegi_var_gorselin_YOK(self):
         """01.12.2026 sahip: görsel işleri YALNIZ ChatGPT. chatgpt_image'in
         ComfyUI yedeği bilerek kaldırıldı; metin hedeflerinin yedeği durur."""
-        self.assertEqual(set(tarayici_yedek.YEDEKLER), set(tarayici.HEDEFLER) - {"chatgpt_image"})
+        # 16.12.2026: görselde yedek, gorsel-uret.py'deki Gemini <-> ChatGPT sırasıdır.
+        self.assertEqual(set(tarayici_yedek.YEDEKLER), set(tarayici.HEDEFLER) - set(tarayici.GORSEL_HEDEFLERI))
 
     def test_gorsel_yedegi_OLU_KUYRUGA_YAZMAZ(self):
         """🔴 PC-2 raporu bayatsa kuyruğa yazıp 'yedek çalıştı' demek,

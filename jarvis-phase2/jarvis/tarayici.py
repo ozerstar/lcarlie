@@ -46,7 +46,9 @@ from . import compliance
 from .db_transport import run as db_run
 from .transport import memory_host
 
-HEDEFLER = ("chatgpt_image", "chatgpt_chat", "claude_chat", "gemini_chat")   # gemini: 01.12.2026, yalnız sunucu-chrome
+HEDEFLER = ("chatgpt_image", "chatgpt_chat", "claude_chat", "gemini_chat", "gemini_image")
+# 16.12.2026 sahip: "görsel üretirken Gemini'yi de kullan" (yalnız sunucu-chrome).
+GORSEL_HEDEFLERI = ("chatgpt_image", "gemini_image")   # gemini: 01.12.2026, yalnız sunucu-chrome
 
 # İstem sınırları. Üst sınır tablodaki CHECK ile aynı: iki yerde iki farklı
 # sayı olması, bu projede yaşanmış bir hata sınıfı.
@@ -191,16 +193,16 @@ def enqueue_browser_task(prompt: str, target: str,
     # 09.12.2026 sahip: "görselleri rastgele kafaya göre üretmesinler; ne için
     # üretildiği ve tarihi Jarvis'te yazsın." Görsel işi amaçsız kuyruğa
     # girmez (aynı kural veritabanında da var: core.tarayici_isi_ekle).
-    if target == "chatgpt_image" and len(amac) < 8:
+    if target in GORSEL_HEDEFLERI and len(amac) < 8:
         raise TarayiciHatasi("gorsel isi amacsiz eklenemez: ne icin uretildigini yaz (amac=)")
 
     # Sahibin beğenmediği görsellerin nedenleri (Görsel onayları ekranı) her yeni
     # görsel istemine eklenir. Mevzuat kapısı sahibin yorumuna değil isteme bakar;
     # blok sığmazsa kısaltılır, okunamazsa boş kalır ve üretim sürer.
-    if target == "chatgpt_image" and URUN_KURALI not in istem:
+    if target in GORSEL_HEDEFLERI and URUN_KURALI not in istem:
         # Kural zorunlu: istem tavana dayanmışsa kural için yer gövdeden açılır.
         istem = istem[:EN_COK_ISTEM - len(URUN_KURALI) - 2] + "\n\n" + URUN_KURALI
-    if target == "chatgpt_image":
+    if target in GORSEL_HEDEFLERI:
         from .gorsel_tercih import kacinilacaklar_metni
         blok = kacinilacaklar_metni()
         yer = EN_COK_ISTEM - len(istem) - 2

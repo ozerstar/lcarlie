@@ -141,14 +141,58 @@ def etiket_satirlari(urun_yolu: Path) -> str:
 _URUN_ONEKI = ""
 
 
+# 16.12.2026 sahip: "Görsel üretirken Gemini'yi de kullan, bir sürü güzel özellik
+# gelmiş." Ölçüldü: Gemini (Görüntü oluştur) logolu 1:1 kareyi 63 sn'de 2048 px,
+# Türkçe başlık kusursuz üretti. İki üretici dönüşümlü çalışır; biri düşerse
+# aynı iş ötekine gider. GORSEL_SAGLAYICI=gemini|chatgpt sırayı sabitler.
+SAGLAYICILAR = {"gemini_image": "gemini_web", "chatgpt_image": "chatgpt_web"}
+SIRA_DOSYASI = KOK / "state" / "gorsel-saglayici-sira.txt"
+
+
+def saglayici_sirasi() -> list[str]:
+    sabit = os.environ.get("GORSEL_SAGLAYICI", "").strip().lower()
+    hedefler = list(SAGLAYICILAR)
+    if sabit in ("gemini", "chatgpt"):
+        ilk = sabit + "_image"
+    else:
+        try:
+            sayac = int(SIRA_DOSYASI.read_text(encoding="utf-8").strip() or 0)
+        except (OSError, ValueError):
+            sayac = 0
+        try:
+            SIRA_DOSYASI.write_text(str(sayac + 1), encoding="utf-8")
+        except OSError:
+            pass
+        ilk = hedefler[sayac % len(hedefler)]
+    return [ilk] + [h for h in hedefler if h != ilk]
+
+
 def chatgpt_web_gorsel(istem: str, oran: str, girdi_dosyalari: list[Path],
                         zaman_asimi_s: int = 1800, amac: str = "") -> Image.Image:
+    """Adı geçmişten kalma: artık Gemini ve ChatGPT sırayla denenir.
+    Dönen karenin info["saglayici"] alanı hangisinin ürettiğini söyler."""
+    hatalar = []
+    for hedef in saglayici_sirasi():
+        try:
+            kare = web_gorsel(hedef, istem, oran, girdi_dosyalari, zaman_asimi_s, amac)
+            kare.info["saglayici"] = SAGLAYICILAR[hedef]
+            return kare
+        except Exception as hata:  # noqa: BLE001 - öteki üretici denenir
+            print(f"{hedef} düştü, öteki üretici deneniyor: {str(hata)[:200]}", flush=True)
+            hatalar.append(f"{hedef}: {str(hata)[:200]}")
+    raise RuntimeError("görsel üretilemedi (" + " | ".join(hatalar) + ")")
+
+
+def web_gorsel(hedef: str, istem: str, oran: str, girdi_dosyalari: list[Path],
+               zaman_asimi_s: int = 1800, amac: str = "") -> Image.Image:
     from jarvis import tarayici as browser_queue
+    if oran not in istem:
+        istem = istem + "\n\nAspect ratio " + oran + "."
     is_ = browser_queue.enqueue_browser_task(
-        istem, "chatgpt_image", input_files=[str(p.resolve()) for p in girdi_dosyalari],
+        istem, hedef, input_files=[str(p.resolve()) for p in girdi_dosyalari],
         requested_by="tasarim-departmani", amac=amac,
         idempotency_key="gptwork:" + uuid.uuid4().hex)
-    print(f"GPT Work Chrome kuyruğuna eklendi: iş {is_['is_id']}", flush=True)
+    print(f"{SAGLAYICILAR[hedef]} Chrome kuyruğuna eklendi: iş {is_['is_id']}", flush=True)
     bitis = time.monotonic() + zaman_asimi_s
     while time.monotonic() < bitis:
         sonuc = browser_queue.isi_sonucu(is_["is_id"])
@@ -157,19 +201,19 @@ def chatgpt_web_gorsel(istem: str, oran: str, girdi_dosyalari: list[Path],
             if durum in ("BITTI", "SUNULDU"):
                 dosyalar = sonuc.get("sonuc_dosyalari") or []
                 if not dosyalar:
-                    raise RuntimeError(f"ChatGPT web işi {is_['is_id']} bitti ama görsel dönmedi")
+                    raise RuntimeError(f"{hedef} işi {is_['is_id']} bitti ama görsel dönmedi")
                 kok = browser_queue.CIKTI_KOK.resolve()
                 yol = (kok / str(dosyalar[0])).resolve()
                 if kok not in yol.parents or not yol.is_file():
-                    raise RuntimeError(f"ChatGPT web işi {is_['is_id']} sonucu sunucuda bulunamadı")
+                    raise RuntimeError(f"{hedef} işi {is_['is_id']} sonucu sunucuda bulunamadı")
                 im = Image.open(yol).convert("RGB")
                 hedef = {"1:1": (1024, 1024), "4:5": (1024, 1280),
                          "9:16": (1024, 1820), "16:9": (1820, 1024)}[oran]
                 return ImageOps.fit(im, hedef, method=Image.Resampling.LANCZOS)
             if durum in ("HATA", "INSAN_GEREKLI"):
-                raise RuntimeError(f"ChatGPT web işi {is_['is_id']} {durum}: {sonuc.get('hata') or 'insan müdahalesi gerekli'}")
+                raise RuntimeError(f"{hedef} işi {is_['is_id']} {durum}: {sonuc.get('hata') or 'insan müdahalesi gerekli'}")
         time.sleep(10)
-    raise RuntimeError(f"ChatGPT web işi {is_['is_id']} {zaman_asimi_s} sn içinde tamamlanmadı; Jarvis tarayıcı kuyruğunu kontrol edin")
+    raise RuntimeError(f"{hedef} işi {is_['is_id']} {zaman_asimi_s} sn içinde tamamlanmadı; Jarvis tarayıcı kuyruğunu kontrol edin")
 
 def montaj_uret(sahne: str, ust: str, alt: str, oran: str,
                 urun_yolu: Path, logo_yolu: Path, etiket: str,

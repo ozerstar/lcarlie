@@ -85,7 +85,7 @@ def _adaylar(tarayici_dir: Path, kreatif_dir: Path) -> dict[str, dict]:
             except (OSError, ValueError):
                 continue
             slug = str(kayit.get("slug") or yol.stem)
-            if not re.fullmatch(r"tarayici-\d+", slug) or kayit.get("hedef") != "chatgpt_image":
+            if not re.fullmatch(r"tarayici-\d+", slug) or kayit.get("hedef") not in ("chatgpt_image", "gemini_image"):
                 continue
             for ad in kayit.get("dosyalar") or []:
                 ad = str(ad)

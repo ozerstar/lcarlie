@@ -104,7 +104,7 @@ def main() -> int:
             kare.save(CIKTI / ad, "JPEG", quality=93)
             psql("""UPDATE core.linkedin_gonderi SET gorsel_dosya = :'d', gorsel_rapor = :'r'::jsonb,
                       guncelleme_at = now() WHERE gonderi_id = %d;""" % int(p["gonderi_id"]),
-                 {"d": ad, "r": json.dumps({"deneme": deneme, "saglayici": "chatgpt_web",
+                 {"d": ad, "r": json.dumps({"deneme": deneme, "saglayici": kare.info.get("saglayici", "chatgpt_web"),
                                             "urunlu": len(girdi) > 1}, ensure_ascii=False)})
             print("  + #%s %s" % (p["gonderi_id"], ad))
         except Exception as hata:  # noqa: BLE001 - bir post düşerse diğeri denenir
