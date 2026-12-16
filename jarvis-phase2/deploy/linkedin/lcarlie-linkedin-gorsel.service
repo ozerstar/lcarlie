@@ -13,7 +13,7 @@ WorkingDirectory=/opt/lcarlie/jarvis-phase2
 Environment=JARVIS_STATE_DIR=/opt/lcarlie/jarvis-phase2/state
 Environment=JARVIS_MEMORY_TRANSPORT=local-docker
 ExecStart=/usr/bin/flock -n /run/lcarlie-linkedin-gorsel.lock /opt/lcarlie/jarvis-phase2/venv/bin/python /opt/lcarlie/jarvis-phase2/scripts/linkedin-gorsel-uret.py
-# kosu basina en cok 2 gorsel x 1800 sn ChatGPT bekleme
-TimeoutStartSec=4000
+# kosu basina en cok 2 gorsel x (Gemini 1800 + ChatGPT 1800) sn bekleme
+TimeoutStartSec=7500
 Nice=10
 NoNewPrivileges=true
