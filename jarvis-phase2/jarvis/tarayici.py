@@ -48,7 +48,17 @@ from .transport import memory_host
 
 HEDEFLER = ("chatgpt_image", "chatgpt_chat", "claude_chat", "gemini_chat", "gemini_image")
 # 16.12.2026 sahip: "görsel üretirken Gemini'yi de kullan" (yalnız sunucu-chrome).
-GORSEL_HEDEFLERI = ("chatgpt_image", "gemini_image")   # gemini: 01.12.2026, yalnız sunucu-chrome
+GORSEL_HEDEFLERI = ("chatgpt_image", "gemini_image")
+
+
+def gorsel_hedefi() -> str:
+    """Doğrudan kuyruklanan görsellerin (blog, ekip düzeltmesi, panel) hedefi.
+
+    16.12.2026 sahip: "Onları Gemini'ye yaptır, bi bakalım kaliteye."
+    JARVIS_GORSEL_HEDEF=chatgpt_image eskiye döndürür.
+    """
+    hedef = os.environ.get("JARVIS_GORSEL_HEDEF", "gemini_image").strip()
+    return hedef if hedef in GORSEL_HEDEFLERI else "gemini_image"   # gemini: 01.12.2026, yalnız sunucu-chrome
 
 # İstem sınırları. Üst sınır tablodaki CHECK ile aynı: iki yerde iki farklı
 # sayı olması, bu projede yaşanmış bir hata sınıfı.

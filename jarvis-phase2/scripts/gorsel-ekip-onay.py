@@ -215,7 +215,7 @@ def duzelt(anahtar: str, aday: dict, sonuc: dict) -> str:
     kok = ust.get("kok") or anahtar
     ig_dosya = ust.get("ig_dosya") or (Path(aday["_yol"]).name if aday["kaynak"] == "ig" else None)
     is_ = tarayici.enqueue_browser_task(
-        istem, "chatgpt_image", input_files=girdiler, requested_by="kreatif-ekip-duzeltme",
+        istem, tarayici.gorsel_hedefi(), input_files=girdiler, requested_by="kreatif-ekip-duzeltme",
         idempotency_key="ekip-duzelt:%s:t%d" % (hashlib.sha256(kok.encode()).hexdigest()[:20], tur),
         amac=("Ekip düzeltmesi tur %d: %s" % (tur, re.sub(r"^(Ekip düzeltmesi tur \d+: )+", "",
                                                          aday.get("baslik") or kok)))[:300])

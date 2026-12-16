@@ -184,11 +184,11 @@ def is_ekle(kuyruk_dir: str | Path | None, istem: str,
     kayit = {"id": _kimlik(), "olusturuldu": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
              "isteyen": str(isteyen)[:60], "istem": istem,
              "negatif": (negatif or "").strip()[:EN_COK_ISTEM], "adet": adet,
-             "hedef": "chatgpt_image", "is_idler": []}
+             "hedef": tarayici.gorsel_hedefi(), "is_idler": []}
     for sira in range(adet):
         try:
             is_ = tarayici.enqueue_browser_task(
-                metin, "chatgpt_image", requested_by="panel:%s" % str(isteyen)[:40],
+                metin, kayit["hedef"], requested_by="panel:%s" % str(isteyen)[:40],
                 amac="Panelden istek (%s): %s" % (str(isteyen)[:40], " ".join(istem.split())[:120]),
                 idempotency_key="panel-gorsel:%s:%d" % (kayit["id"], sira))
         except Exception as exc:  # noqa: BLE001 - mevzuat kapısı ya da kuyruk hatası panelde görünür

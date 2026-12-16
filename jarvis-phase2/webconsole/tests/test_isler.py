@@ -79,7 +79,7 @@ class IslerTest(unittest.TestCase):
         anahtarlar = set()
         for cagri in self.kuyruga_yaz.call_args_list:
             metin, hedef = cagri.args
-            self.assertEqual(hedef, "chatgpt_image")
+            self.assertEqual(hedef, "gemini_image")   # 16.12.2026 sahip: Gemini denemesi
             self.assertIn("beyaz mermer zemin", metin)
             self.assertIn("Kaçınılacaklar: sise, kutu", metin)
             self.assertEqual(cagri.kwargs["requested_by"], "panel:ozer")
