@@ -197,10 +197,35 @@ def urun_kaynagi(slug: str) -> tuple:
     düşmek, o ürünün baskıda bulanık çıkacağını kimseye söylemezdi.
     Ham çekimi olmayan iki ürün var: babydent, bright-smile.
     """
+    duzeltilmis = etiketi_duzeltilmis(slug)
+    if duzeltilmis:
+        return duzeltilmis, "duzeltilmis-etiket"
     ham = HAM / ("%s.jpg" % slug)
     if ham.is_file():
         return ham, "ham-cekim"
     return ana_gorsel(slug), "web-kopyasi"
+
+
+# 16.12.2026 sahip: "CALJAW'larda hâlâ CALMJAW yazılı etiket var, dikkat edilsin."
+# Ham çekim (urun-ham/calmjaw.jpg, 27.09) eski etiketi taşıyor; doğru etiketli
+# kesit blog hattında (25.11). Burada adı geçen ürünlerde ham çekim KULLANILMAZ.
+ETIKET_DUZELTILMIS = {"calmjaw": Path("/opt/lcarlie/blog-hatti/kesit/caljaw.png")}
+DUZELTILMIS_DIZIN = HAM / "duzeltilmis"
+
+
+def etiketi_duzeltilmis(slug: str) -> Path | None:
+    """Doğru etiketli saydam kesiti açık zemine oturtup (AI girdisi için) döndürür."""
+    kesit = ETIKET_DUZELTILMIS.get(slug)
+    if not kesit or not kesit.is_file():
+        return None
+    hedef = DUZELTILMIS_DIZIN / ("%s.jpg" % slug)
+    if not hedef.is_file() or hedef.stat().st_mtime < kesit.stat().st_mtime:
+        DUZELTILMIS_DIZIN.mkdir(parents=True, exist_ok=True)
+        im = Image.open(kesit).convert("RGBA")
+        zemin = Image.new("RGBA", im.size, (244, 243, 240, 255))
+        zemin.alpha_composite(im)
+        zemin.convert("RGB").save(hedef, "JPEG", quality=95)
+    return hedef
 
 
 def kirp(im: Image.Image) -> Image.Image:
